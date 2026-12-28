@@ -8,7 +8,7 @@
 <link rel="shortcut icon" href="../favicon.ico">
 <link rel="stylesheet" href="../vendor/bootstrap/bootstrap.min.css">
   <link rel="stylesheet" href="../vendor/bootstrap-icons/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="../css/app.css?v=20261021e">
+  <link rel="stylesheet" href="../css/app.css?v=20261228spj">
 </head>
 <body class="zf-theme-ink">
 
@@ -20,8 +20,8 @@
       <!-- 工作台：左列（填写 / 推演记录，由页签切换），右列（结果，贯通两行） -->
       <div class="zf-desk">
         <!-- 左列：两块内容用页签切换，避免纵向堆叠过长 -->
-        <div class="zf-desk__panel">
-          <div class="zf-tabs" id="desk-tabs" role="tablist" aria-label="小法庭工作台面板">
+        <div class="zf-desk__panel zf-card zf-desk__cardbox" data-panel-scope>
+          <div class="zf-tabs zf-card-tabs" id="desk-tabs" role="tablist" aria-label="小法庭工作台面板">
             <button type="button" class="zf-tabs__tab zf-tabs__tab--active" role="tab"
                     id="zf-tab-input" data-name="input" aria-controls="zf-panel-input"
                     aria-selected="true" tabindex="0">
@@ -36,12 +36,12 @@
           </div>
 
           <!-- 页签面板 1：提交案情 -->
-          <div class="zf-card zf-desk__input" id="zf-panel-input"
+          <div class="zf-desk__input" id="zf-panel-input"
                role="tabpanel" aria-labelledby="zf-tab-input" tabindex="-1">
             <div class="zf-card__head">
               <div>
                 <h3 class="zf-card__title">提交案情，开始推演</h3>
-                <p class="zf-card__desc">写清时间、金额、证据，系统依据类案统计给出胜诉概率与赔偿区间</p>
+                <p class="zf-card__desc">写清时间、金额、证据，系统按内置规则生成胜诉倾向与赔偿区间（假设情景模拟）</p>
               </div>
               <button class="zf-btn zf-btn--ghost zf-btn--sm" id="fill-sample" title="一键填入示例案情">
                 <i class="bi bi-magic"></i>填充示例
@@ -66,6 +66,21 @@
               <input type="hidden" name="caseType" id="court-type-value" value="">
               <div class="zf-form-error"></div>
             </div>
+            <div class="zf-grid zf-grid--2" style="gap:12px">
+              <div class="zf-field">
+                <label class="zf-form-label" for="court-salary">月工资（元，选填）</label>
+                <input class="zf-form-control" type="number" name="monthlySalary" id="court-salary"
+                  min="1" max="1000000" step="0.01" inputmode="decimal" placeholder="如：6000">
+                <div class="zf-form-error"></div>
+              </div>
+              <div class="zf-field">
+                <label class="zf-form-label" for="court-months">工作年限（月，选填）</label>
+                <input class="zf-form-control" type="number" name="workMonths" id="court-months"
+                  min="0" max="720" step="1" inputmode="numeric" placeholder="如：24 表示 2 年">
+                <div class="zf-form-error"></div>
+              </div>
+            </div>
+            <p class="zf-form-hint" style="margin:-2px 0 12px">填写月工资与工作年限后，按 N / 2N / 加班倍率给出确定计算过程；不填则不估算金额（两项需同时填写）。</p>
             <div class="zf-field">
               <label class="zf-form-label" for="court-desc">案情描述 <span style="color:var(--zf-danger)">*</span></label>
               <textarea class="zf-form-control" name="description" id="court-desc" rows="7"
@@ -77,7 +92,7 @@
               </div>
             </div>
             <div class="zf-form-actions">
-              <span class="zf-form-actions__tip"><i class="bi bi-shield-check"></i> 模拟推演，不构成法律意见</span>
+              <span class="zf-form-actions__tip"><i class="bi bi-shield-check"></i> 假设情景模拟，非真实判例统计，不构成法律意见</span>
               <button type="submit" class="zf-btn zf-btn--primary" id="court-submit">
                 <i class="bi bi-bank"></i>开始推演
               </button>
@@ -86,7 +101,7 @@
           </div>
 
           <!-- 页签面板 2：历史推演（窄栏紧凑列表） -->
-          <div class="zf-card zf-desk__history" id="zf-panel-history"
+          <div class="zf-desk__history" id="zf-panel-history"
                role="tabpanel" aria-labelledby="zf-tab-history" tabindex="-1" hidden>
             <div class="zf-card__head">
               <div>
@@ -108,7 +123,7 @@
           <div class="zf-card__head">
             <div>
               <h3 class="zf-card__title" id="result-title">推演前，你会拿到什么</h3>
-              <p class="zf-card__desc" id="result-desc">填写左侧案情，这里会生成胜诉概率与赔偿区间</p>
+              <p class="zf-card__desc" id="result-desc">填写左侧案情，这里会生成胜诉倾向、赔偿计算过程与区间（假设情景模拟）</p>
             </div>
             <!-- 报告出现后才显示。★「返回填写」必须放在**卡头**，不能只放在底部操作条：
                  单列布局（≤1100px）下结果卡在左栏下方，showResult 会把视口滚到结果卡，
@@ -129,8 +144,8 @@
             <div id="result-placeholder">
               <ul class="zf-steps">
                 <li class="zf-steps__item"><i class="bi bi-1-circle"></i>填案情：时间、金额、证据是否完整</li>
-                <li class="zf-steps__item"><i class="bi bi-2-circle"></i>系统比对同类型号的类案统计</li>
-                <li class="zf-steps__item"><i class="bi bi-3-circle"></i>输出胜诉概率、赔偿区间与维权路径</li>
+                <li class="zf-steps__item"><i class="bi bi-2-circle"></i>系统按内置规则评估案情要素与证据</li>
+                <li class="zf-steps__item"><i class="bi bi-3-circle"></i>输出胜诉倾向、赔偿区间与维权路径</li>
               </ul>
               <p class="zf-subtitle" style="margin:18px 0 10px">试试这些常见纠纷</p>
               <div class="zf-quick">
@@ -146,8 +161,8 @@
                 <span class="zf-tag">加班费</span>
                 <span class="zf-tag">社保补缴</span>
               </div>
-              <p class="zf-note" style="margin-top:auto">推演口径：以案件类型为基准胜率，按证据完整度加权修正，
-                参照类案赔偿区间估算；结果基于类案统计的模拟推演，不构成法律意见。</p>
+              <p class="zf-note" style="margin-top:auto">推演口径：以案件类型为内置基准胜率，按证据完整度加权修正，并按内置赔偿月数倍率估算区间；
+                结果为基于内置规则的假设情景模拟，非真实判例统计，不构成法律意见。</p>
             </div>
             <!-- AI 进行中态：推演是数秒级请求，此前右栏纹丝不动、只有按钮文案变化，
                  用户面对数秒白屏。改为阶段化推进（不报百分比 —— 后端不返回进度，
@@ -159,8 +174,8 @@
               </p>
               <ul class="zf-steps zf-steps--running" id="result-running-steps">
                 <li class="zf-steps__item"><i class="bi bi-1-circle"></i>已收到案情，正在校验完整性</li>
-                <li class="zf-steps__item"><i class="bi bi-2-circle"></i>比对同类型号的类案统计</li>
-                <li class="zf-steps__item"><i class="bi bi-3-circle"></i>生成胜诉概率与赔偿区间</li>
+                <li class="zf-steps__item"><i class="bi bi-2-circle"></i>按内置规则评估证据完整度与金额</li>
+                <li class="zf-steps__item"><i class="bi bi-3-circle"></i>生成胜诉倾向与赔偿区间</li>
               </ul>
               <div class="zf-skel" aria-hidden="true">
                 <span class="zf-skel__bar" style="width:62%"></span>
@@ -190,7 +205,7 @@
 <script src="../vendor/jquery/jquery.min.js"></script>
 <script src="../vendor/bootstrap/bootstrap.bundle.min.js"></script>
 <script src="../vendor/echarts/echarts.min.js"></script>
-<script src="../js/common.js?v=20261021e"></script>
+<script src="../js/common.js?v=20261228spj"></script>
 <script>
 /**
  * @file court.html —— AI 小法庭
@@ -207,11 +222,13 @@
   var HISTORY_PAGE_SIZE = 8;
 
   /** 图表配色：完全胜诉 / 部分胜诉 / 败诉 */
-  var OUTCOME_COLORS = ['#4285f4', '#fbbc05', '#c9ced6'];
+  var OUTCOME_COLORS = ['#1f3a5f', '#5b87b0', '#d98c80'];
   /** 赔付金额分布的区间个数 */
   var AMOUNT_BUCKETS = 6;
   /** 金额分布的形态参数：越靠近区间中值概率越高（钟形） */
   var AMOUNT_SIGMA = 1.25;
+  /** 胜诉案件中「完全胜诉」的默认占比（后端未返回 fullSupportRatio 时兜底） */
+  var OUTCOME_FULL_RATIO = 0.55;
   /** 已创建的 ECharts 实例，供窗口 resize 时统一重绘 */
   var charts = [];
   /** 图表容器 id 序号，保证同一页面内的实例 id 唯一（结果卡与历史详情都会用到） */
@@ -220,22 +237,22 @@
   /** 示例案情：空态快捷按钮与「填充示例」共用 */
   var SAMPLES = {
     dismiss: {
-      title: '被无故辞退索赔案', type: '违法辞退',
+      title: '被无故辞退索赔案', type: '违法辞退', salary: 8000, months: 9,
       desc: '2024年7月1日入职XX科技有限公司，月薪8000元。2025年3月10日公司突然口头通知我第二天不用来上班，' +
         '没有提前30天书面通知，也没有给任何经济补偿，理由只说是"业务调整"。我手上有劳动合同、工资流水和微信聊天记录。'
     },
     wage: {
-      title: '公司拖欠工资案', type: '拖欠工资',
+      title: '公司拖欠工资案', type: '拖欠工资', salary: 6000, months: 14,
       desc: '公司从2025年1月起就没发工资，到现在已经拖欠2个月，月薪6000元，一共12000元。' +
         '每次问都说资金紧张，我有工资流水和考勤打卡记录，微信上也有老板承认拖欠的聊天记录。'
     },
     overtime: {
-      title: '强制加班不给加班费案', type: '加班费',
+      title: '强制加班不给加班费案', type: '加班费', salary: 7000, months: 8,
       desc: '入职以来每个周末都被要求加班，公司只说安排调休，但从来没真正调休过，也不发加班费。' +
         '月薪7000元，我保留了考勤打卡记录、加班审批邮件和排班表截图。'
     },
     social: {
-      title: '试用期不交社保案', type: '社保',
+      title: '试用期不交社保案', type: '社保', salary: 6500, months: 7,
       desc: '2024年9月入职，试用期6个月，公司说转正后才给交社保，试用期内一直没缴。' +
         '我有劳动合同、工资流水，还有HR在微信里明确说"转正再交"的聊天记录。'
     }
@@ -247,7 +264,7 @@
   /** 最近一次推演结果，供「复制结论」等底部操作复用 */
   var lastResult = null;
 
-  ZF.initPage({ active: 'court', title: 'AI 小法庭', sub: '用类案大数据帮你预判胜算' })
+  ZF.initPage({ active: 'court', title: 'AI 小法庭', sub: '按内置规则模拟评估胜算与赔偿（非判例统计）' })
     .then(function () {
       bindTabs();
       bindTypeChips();
@@ -267,6 +284,20 @@
     var ro = new ResizeObserver(function () { resizeCharts(); });
     ro.observe(document.getElementById('result-body'));
   }
+
+  // 站内无刷新切换离开本页时释放：原生 resize 监听、尺寸观察器、推演计时器、图表实例与委托事件
+  ZF.onPageLeave(function () {
+    window.removeEventListener('resize', resizeCharts);
+    if (ro) { ro.disconnect(); ro = null; }
+    if (runningTimer) { window.clearInterval(runningTimer); runningTimer = null; }
+    for (var ci = 0; ci < charts.length; ci++) {
+      try {
+        if (charts[ci] && !(charts[ci].isDisposed && charts[ci].isDisposed())) { charts[ci].dispose(); }
+      } catch (e) { /* 忽略 */ }
+    }
+    charts = [];
+    $(document).off('click.zfcourt');
+  });
 
   /** 重绘所有存活实例（已销毁的先剔除） */
   function resizeCharts() {
@@ -343,9 +374,31 @@
       if (!lastResult) { return; }
       ZF.copyText(plainConclusion(lastResult), '推演结论已复制');
     });
-    // 回到左栏表单页签并把光标落到描述框，直接改文案再推演
-    // 与结果卡头部的「返回填写」是同一个动作，共用一份实现，避免两处行为漂移
-    $('#result-again').on('click', backToInput);
+    // 「再推演一次」= 用当前结果里的原案情重新发起推演（不是回到输入页签）。
+    // 之前与卡头「返回填写」共用 backToInput：提交后左栏本来就停在「填写案情」页签，
+    // 再选一次同页签没有任何可见变化 —— 表现为「点了没反应」。
+    $('#result-again').on('click', function () {
+      if (runningTimer || !lastResult) { return; }
+      var prev = lastResult;
+      if (!prev.description || !prev.caseType) {
+        // 兜底：结果里缺少原案情（理论上不会），退回填写页签
+        backToInput();
+        return;
+      }
+      runPrediction({
+        title: prev.title || '',
+        caseType: prev.caseType,
+        description: prev.description,
+        monthlySalary: prev.monthlySalary === undefined ? null : prev.monthlySalary,
+        workMonths: prev.workMonths === undefined ? null : prev.workMonths
+      }, $(this)).then(function (c) {
+        if (!c) {
+          // 推演失败：把原来的结果恢复回来，不能把用户已经看到的报告清成空白
+          showResult(prev);
+        }
+      });
+    });
+    // 卡头「返回填写」：回到左栏表单页签并把光标落到描述框，直接改文案再推演
     $('#result-back').on('click', backToInput);
   }
 
@@ -354,20 +407,33 @@
     var dist = outcomeDistribution(c);
     var amount = amountDistribution(c);
     var rows = ['【推演结论】'];
-    rows.push('胜诉概率：' + clampProb(c.winProbability) + '%');
+    rows.push('胜诉倾向（模拟）：' + clampProb(c.winProbability) + '%');
     rows.push('走势分布：' + dist.map(function (d) { return d.name + ' ' + d.value + '%'; }).join('，'));
     if (amount) {
       rows.push('预估赔偿区间：' + ZF.money(c.compensationMin) + ' ~ ' + ZF.money(c.compensationMax) + ' 元');
       rows.push('最可能落点：' + amount.labels[amount.probs.indexOf(Math.max.apply(null, amount.probs))] +
         '（约 ' + Math.max.apply(null, amount.probs) + '%）');
+    } else if (Number(c.compensationMax) > 0) {
+      // 固定金额（如违法辞退 2N）没有区间分布，amount 为 null，但页面展示了确定金额，复制文本也要带上
+      rows.push('预估赔偿金额：' + ZF.money(c.compensationMin) + ' 元（按确定金额计算，无区间分布）');
     }
-    rows.push('参考类案：' + (c.similarCount || 0) + ' 例');
+    if (c.monthlySalary != null && c.workMonths != null) {
+      rows.push('计算参数：月工资 ' + c.monthlySalary + ' 元，工作年限 ' + c.workMonths + ' 个月');
+    }
+    if (c.calcItems && c.calcItems.length) {
+      rows.push('');
+      rows.push('【赔偿计算】');
+      c.calcItems.forEach(function (it) {
+        rows.push('- ' + it.label + '：' + (it.formula || '') +
+          (it.amount === null || it.amount === undefined ? '' : ' = ' + ZF.money(it.amount) + ' 元'));
+      });
+    }
     if (c.resultSummary) {
       rows.push('');
       rows.push(c.resultSummary);
     }
     rows.push('');
-    rows.push('（基于类案统计的模拟推演，不构成法律意见）');
+    rows.push('（以上为基于内置规则的假设情景模拟，非真实判例统计，不构成法律意见）');
     return rows.join('\n');
   }
 
@@ -391,14 +457,17 @@
 
   /** 示例案情：一键填入表单，方便快速体验 */
   function bindSamples() {
-    $(document).on('click', '.js-sample, #fill-sample', function () {
-      var key = $(this).data('sample') || 'dismiss';
-      var s = SAMPLES[key] || SAMPLES.dismiss;
+    $(document).off('click.zfcourt').on('click.zfcourt', '.js-sample, #fill-sample', function () {
+      // 空态快捷按钮各带 data-sample；右上角「填充示例」不带参 → 默认填入拖欠工资示例
+      var key = $(this).data('sample') || 'wage';
+      var s = SAMPLES[key] || SAMPLES.wage;
       $('#court-title').val(s.title);
       $('#court-type-value').val(s.type);
       $('#court-type .zf-tag').removeClass('zf-tag--active').attr('aria-pressed', 'false');
       $('#court-type .zf-tag[data-v="' + s.type + '"]').addClass('zf-tag--active').attr('aria-pressed', 'true');
       $('#court-desc').val(s.desc);
+      $('#court-salary').val(s.salary || '');
+      $('#court-months').val(s.months || '');
       updateCount();
       ZF.clearValidate($('#court-form'));
       ZF.toast('已填入示例案情，可直接点「开始推演」', 'info');
@@ -440,6 +509,32 @@
       .find('.zf-steps__item').removeClass('is-done is-now');
   }
 
+  /**
+   * 发起一次推演（表单提交与「再推演一次」共用同一份实现，避免两处行为漂移）。
+   *
+   * <p>提交成功**不清空表单**：结果出来后用户往往只是想改一两句再算；清空后
+   * 点「再推演一次」只会看到一个空表单，看起来像「点了没反应」。与合同审查页保持一致。</p>
+   *
+   * @param {Object} payload 推演参数（title / caseType / description）
+   * @param {jQuery} $btn 触发按钮，用于加载态
+   * @returns {Promise} 成功时 resolve 推演结果；失败时 resolve null（错误提示由 ZF.post 统一处理）
+   */
+  function runPrediction(payload, $btn) {
+    ZF.btnLoading($btn, true, '推演中…');
+    startRunning();
+    return ZF.post('/court-cases', payload).then(function (c) {
+      stopRunning();
+      showResult(c);
+      loadHistory(1, false);
+      ZF.toast('推演完成', 'success');
+      return c;
+    }).catch(function () { /* 统一提示 */ return null; }).then(function (c) {
+      stopRunning();
+      ZF.btnLoading($btn, false);
+      return c;
+    });
+  }
+
   /** 绑定案情提交表单 */
   function bindForm() {
     $('#court-desc').on('input', updateCount);
@@ -453,78 +548,157 @@
       })) {
         return;
       }
-      var $btn = $('#court-submit');
-      ZF.btnLoading($btn, true, '推演中…');
-      startRunning();
-      var payload = {
+      // 显式赔偿参数：两项要么都填、要么都不填（不再从描述里自动猜月薪）
+      var salRaw = $.trim($form.find('[name=monthlySalary]').val());
+      var monRaw = $.trim($form.find('[name=workMonths]').val());
+      if ((salRaw === '') !== (monRaw === '')) {
+        ZF.toast('月工资与工作年限（月）需同时填写，或都不填', 'warn');
+        return;
+      }
+      var sal = salRaw === '' ? null : Number(salRaw);
+      var mon = monRaw === '' ? null : Number(monRaw);
+      if (sal !== null && (isNaN(sal) || sal <= 0)) {
+        ZF.toast('月工资需为大于 0 的数字', 'warn');
+        return;
+      }
+      if (mon !== null && (isNaN(mon) || mon < 0 || mon > 720 || Math.floor(mon) !== mon)) {
+        ZF.toast('工作年限（月）需为 0~720 的整数', 'warn');
+        return;
+      }
+      runPrediction({
         title: $.trim($form.find('[name=title]').val()),
         caseType: $form.find('[name=caseType]').val(),
-        description: $.trim($form.find('[name=description]').val())
-      };
-      ZF.post('/court-cases', payload).then(function (c) {
-        stopRunning();
-        showResult(c);
-        $form[0].reset();
-        $('#court-type .zf-tag').removeClass('zf-tag--active').attr('aria-pressed', 'false');
-        updateCount();
-        loadHistory(1, false);
-        ZF.toast('推演完成', 'success');
-      }).catch(function () { /* 统一提示 */ }).then(function () {
-        stopRunning();
-        ZF.btnLoading($btn, false);
-      });
+        description: $.trim($form.find('[name=description]').val()),
+        monthlySalary: sal,
+        workMonths: mon
+      }, $('#court-submit'));
     });
   }
 
   /**
-   * 渲染推演结果卡。
-   * @param {Object} c 推演结果（含 winProbability / compensationMin / compensationMax / similarCount / resultSummary）
+   * 将回答文本渲染为带分节标题、步骤悬挂缩进与提示脚注的 HTML（与 qa.html 保持一致）。
+   * 先整体转义，再用白名单小节名分块，避免把正文普通【】拆成标题。
+   */
+  function answerHtml(text) {
+    var raw = ZF.escape(text || '').replace(/\r\n?/g, '\n');
+    raw = raw.replace(/【(初步结论|法律依据|建议步骤|推演结论|维权路径|举证提示)】/g, '\n@@SEC@@$1\n');
+    var lines = raw.split('\n');
+    var out = [];
+    var inSteps = false;
+    function closeSteps() {
+      if (inSteps) { out.push('</div>'); inSteps = false; }
+    }
+    lines.forEach(function (line) {
+      var t = line.replace(/^\s+|\s+$/g, '');
+      if (!t) { return; }
+      if (t.indexOf('@@SEC@@') === 0) {
+        closeSteps();
+        var name = t.slice(7);
+        out.push('<div class="zf-ans-heading">' + ZF.escape(name) + '</div>');
+      } else if (t.indexOf('提示：') === 0) {
+        closeSteps();
+        out.push('<div class="zf-ans-note">' + t + '</div>');
+      } else if (/^\d+\s*[.、．]\s*/.test(t) && t.length < 400) {
+        if (!inSteps) { out.push('<div class="zf-ans-steps">'); inSteps = true; }
+        out.push('<div class="zf-ans-step">' + t + '</div>');
+      } else {
+        closeSteps();
+        out.push('<p class="zf-ans-p">' + t + '</p>');
+      }
+    });
+    closeSteps();
+    return out.join('');
+  }
+
+  /**
+   * 渲染推演结果卡：扇形图与柱状图保留在默认可见区，仅把纯数据核对表折叠。
+   * @param {Object} c 推演结果（含 winProbability / compensationMin / compensationMax / fullSupportRatio / resultSummary）
    * @returns {string} HTML 片段
    */
   function renderResultHtml(c) {
-    var hasComp = (c.compensationMin || c.compensationMax);
-    var compText = hasComp
-      ? (ZF.money(c.compensationMin) + ' ~ ' + ZF.money(c.compensationMax) + ' 元')
-      : '暂无明确赔偿区间';
+    var hasComp = (Number(c.compensationMin) > 0 || Number(c.compensationMax) > 0);
+    var hasInputs = (c.monthlySalary !== null && c.monthlySalary !== undefined && c.monthlySalary !== '') &&
+      (c.workMonths !== null && c.workMonths !== undefined && c.workMonths !== '');
+    var compText;
+    if (!hasInputs) {
+      compText = '未填写月薪/工龄';
+    } else if (hasComp) {
+      compText = (Number(c.compensationMin) === Number(c.compensationMax))
+        ? (ZF.money(c.compensationMin) + ' 元')
+        : (ZF.money(c.compensationMin) + ' ~ ' + ZF.money(c.compensationMax) + ' 元');
+    } else {
+      compText = '暂无明确金额区间';
+    }
     var uid = ++chartSeq;
     var amount = amountDistribution(c);
     var html = [];
 
-    // 首行：环形图（中心即胜诉率）+ 两个关键指标卡，横向铺满
+    // ① 首行：保留扇形（环形）图（左）+ 指标卡（右），自适应不挤压
     html.push('<div class="zf-result-top">');
-    html.push('<div class="zf-result-top__chart zf-chart__box" id="court-pie-' + uid + '" style="height:200px"></div>');
+    html.push('<div class="zf-result-top__chart zf-chart__box" id="court-pie-' + uid + '" style="height:226px"></div>');
     html.push('<div class="zf-result-metrics">');
     html.push('<div class="zf-metric"><p class="zf-metric__label">预估赔偿区间</p>' +
-      '<p class="zf-metric__value">' + compText + '</p></div>');
-    html.push('<div class="zf-metric"><p class="zf-metric__label">参考类案数量</p>' +
-      '<p class="zf-metric__value">' + (c.similarCount || 0) + ' 例</p></div>');
+      '<p class="zf-metric__value zf-metric__value--accent">' + ZF.escape(compText) + '</p></div>');
+    html.push('<div class="zf-metric"><p class="zf-metric__label">综合胜算参考</p>' +
+      '<p class="zf-metric__value">' + clampProb(c.winProbability) + '%</p></div>');
+    html.push('<div class="zf-metric"><p class="zf-metric__label">全部支持占比（模拟）</p>' +
+      '<p class="zf-metric__value">' + round1((Number(c.fullSupportRatio) || 0) * 100) + '%</p></div>');
+    html.push('<div class="zf-metric"><p class="zf-metric__label">纠纷类型</p>' +
+      '<p class="zf-metric__value">' + ZF.escape(c.caseType || '其他') + '</p></div>');
     html.push('</div></div>');
 
-    // 第二行：赔付金额概率分布（柱状 + 累计折线），占满整列宽度
-    html.push('<div class="zf-chart">');
-    html.push('<p class="zf-chart__title">赔付金额概率分布 <span class="zf-chart__hint">柱：各金额区间概率 ｜ 线：累计概率</span></p>');
+    // ② 建议后续行动：结构化呈现，放在图表后第一眼能看到的位置
+    html.push(renderActions(c));
+
+    // ③ 赔付金额概率分布柱状图：保留可见（不放进 details）
+    html.push('<p class="zf-subtitle" style="margin-top:16px">赔付金额概率分布</p>');
     if (amount) {
       var top = amount.probs.indexOf(Math.max.apply(null, amount.probs));
-      html.push('<p class="zf-chart__hint" style="margin:0 0 4px">最可能落在 ' + amount.labels[top] +
+      html.push('<p class="zf-chart__hint" style="margin:0 0 4px">参考区间：最可能落在 ' + amount.labels[top] +
         ' 区间（约 ' + amount.probs[top] + '%）</p>');
-      html.push('<div class="zf-chart__box" id="court-bar-' + uid + '" style="height:212px"></div>');
+      html.push('<div class="zf-chart__box" id="court-bar-' + uid + '" style="height:220px"></div>');
     } else {
-      html.push('<div class="zf-chart__empty">该类型案件通常支持补缴社保而非金钱赔偿，暂无金额分布</div>');
+      // 无区间分布不止「社保补缴」一种：固定金额（如违法辞退 2N）、加班费、年限填 0、未填参数
+      // 要各自给对应说明，不能一律按行为之诉提示
+      var type = c.caseType || '其他';
+      if (Number(c.compensationMax) > 0) {
+        html.push('<div class="zf-chart__empty">本案按确定金额计算（如 2N 月工资），无区间分布</div>');
+      } else if (type === '社保') {
+        html.push('<div class="zf-chart__empty">该类型案件通常支持补缴社保而非金钱赔偿，暂无金额分布</div>');
+      } else if (type === '加班费') {
+        html.push('<div class="zf-chart__empty">加班费需补充加班时长与工资基数后才能估算金额，暂无金额分布</div>');
+      } else if (hasInputs) {
+        html.push('<div class="zf-chart__empty">按填写的月工资与工作年限（月）计算金额为 0 元，请核对工作年限是否填写正确</div>');
+      } else {
+        html.push('<div class="zf-chart__empty">未填写月工资与工作年限（月），暂不估算具体金额，暂无金额分布</div>');
+      }
     }
-    html.push('</div>');
 
+    // ③-2 赔偿计算过程（显式月薪/工龄 + N/2N/加班倍率，保留可见）
+    if (c.calcItems && c.calcItems.length) {
+      html.push('<p class="zf-subtitle" style="margin-top:14px">赔偿计算过程</p>');
+      html.push('<table class="zf-metrics-table"><thead><tr><th>项目</th><th>计算式</th><th>金额</th></tr></thead><tbody>');
+      c.calcItems.forEach(function (it) {
+        var amt = (it.amount === null || it.amount === undefined || it.amount === '')
+          ? '—' : (ZF.money(it.amount) + ' 元');
+        html.push('<tr><td><strong>' + ZF.escape(it.label) + '</strong>' +
+          (it.note ? '<div class="zf-form-hint" style="margin-top:2px">' + ZF.escape(it.note) + '</div>' : '') +
+          '</td><td>' + ZF.escape(it.formula || '') + '</td><td>' + amt + '</td></tr>');
+      });
+      html.push('</tbody></table>');
+    }
+
+    // ④ 推演结论：按小节分节渲染
     if (c.resultSummary) {
-      html.push('<p class="zf-subtitle">推演结论</p>');
-      html.push('<div class="zf-doc" style="max-height:none;white-space:normal">' + ZF.nl2br(c.resultSummary) + '</div>');
+      html.push('<p class="zf-subtitle" style="margin-top:14px">推演结论与维权提示</p>');
+      html.push('<div class="zf-doc" style="max-height:none;white-space:normal;padding:14px 16px">' + answerHtml(c.resultSummary) + '</div>');
     }
 
-    // 口径透明化：把两张图的数字落成可核对的小表，兼作右栏中段的填充
-    html.push(renderOdometer(c));
-    // 后续行动：从已有结果派生，不需要后端新字段
-    html.push(renderActions(c));
-    html.push('<p class="zf-note">推演口径：以案件类型为基准胜率，按证据完整度加权修正，' +
-      '参照类案赔偿区间估算。走势分布按「胜诉案件中约 55% 为全部支持」的劳动争议类案常见构成拆分；' +
-      '金额概率按区间中值附近的钟形分布估算。结果基于类案统计的模拟推演，不构成法律意见。</p>');
+    // ⑤ 纯数据核对表：默认折叠（里面只有 table 没有 ECharts，不会触发 0 宽初始化问题）
+    html.push('<details class="zf-meta-fold"><summary><span>查看推演口径与数据核对表</span></summary><div class="zf-meta-fold__body" style="display:block;padding-top:10px">' +
+      renderOdometer(c) + '</div></details>');
+
+    html.push('<p class="zf-note" style="margin-top:10px">推演口径：基于内置启发式规则模拟推演（非真实裁判文书检索统计）；金额按您填写的月工资、工作年限与法定 N / 2N / 加班倍率计算（未填写则不估算金额），仅供维权前参考，不构成法律意见。</p>');
     return html.join('');
   }
 
@@ -578,7 +752,21 @@
     if (amountDistribution(c)) {
       items.push(['bi-cash-coin', '仲裁请求金额建议按区间上沿主张，留出协商让步空间']);
     } else {
-      items.push(['bi-arrow-repeat', '该类型多为行为之诉（如补缴社保），重点主张履行而非赔钱']);
+      // 同上：按「确定金额 / 社保 / 加班费 / 年限为 0 / 未填参数」分别给行动建议
+      var type = c.caseType || '其他';
+      var inputsFilled = (c.monthlySalary !== null && c.monthlySalary !== undefined && c.monthlySalary !== '') &&
+        (c.workMonths !== null && c.workMonths !== undefined && c.workMonths !== '');
+      if (Number(c.compensationMax) > 0) {
+        items.push(['bi-cash-coin', '赔偿金额按法定标准为确定金额，仲裁请求可直接按该金额主张']);
+      } else if (type === '社保') {
+        items.push(['bi-arrow-repeat', '该类型多为行为之诉（如补缴社保），重点主张履行而非赔钱']);
+      } else if (type === '加班费') {
+        items.push(['bi-clock-history', '加班费需补充加班时长才能算出金额，先固定考勤/排班与工资基数证据']);
+      } else if (inputsFilled) {
+        items.push(['bi-shield-exclamation', '按当前填写的月工资与工作年限（月）计算金额为 0 元，请核对工作年限是否填写正确']);
+      } else {
+        items.push(['bi-clipboard', '填写月工资与工作年限（月）后，可按 N / 2N / 加班倍率估算具体金额']);
+      }
     }
     items.push(['bi-telephone', '仲裁时效 1 年，自知道权利被侵害之日起算，别拖']);
 
@@ -610,16 +798,20 @@
   /**
    * 把总胜诉率拆成三种走向的分布。
    *
-   * <p>后端只给出一个总胜诉率 p，这里按劳动争议类案的常见构成假设
-   * 「胜诉案件中约 55% 为全部支持、45% 为部分支持」做拆分，
-   * 完全胜诉 + 部分胜诉 = p，再加败诉 (100 - p)，三者之和恒为 100%。</p>
+   * <p>后端给出总胜诉率 p 与「完全胜诉占比」fullSupportRatio（按案件类型基准 + 证据完整度修正，
+   * 如拖欠工资/社保多为全部支持、加班费多为部分支持）。这里按该占比拆分胜诉部分：
+   * 完全胜诉 = p × ratio，部分胜诉 = p − 完全胜诉，败诉 = 100 − p，三者之和恒为 100%。
+   * 老数据缺 ratio 时退回默认 0.55。</p>
    *
    * @param {Object} c 推演结果
    * @returns {Array<Object>} [{name, value}]，value 为百分比
    */
   function outcomeDistribution(c) {
     var p = clampProb(c.winProbability);
-    var full = round1(p * 0.55);
+    var ratio = (c.fullSupportRatio === undefined || c.fullSupportRatio === null || c.fullSupportRatio === '')
+      ? OUTCOME_FULL_RATIO : Number(c.fullSupportRatio);
+    if (!(ratio >= 0 && ratio <= 1)) { ratio = OUTCOME_FULL_RATIO; }
+    var full = round1(p * ratio);
     var partial = round1(p - full);
     var lose = round1(100 - full - partial);
     return [
@@ -648,9 +840,10 @@
   /**
    * 计算赔付金额的概率分布。
    *
-   * <p>后端给出的是赔偿区间 [min, max]，这里把区间等分成 6 段，
-   * 按「离区间中值越近概率越高」的钟形分布给每段赋概率，
-   * 并累计出累计概率，便于读「大概能拿到多少」。</p>
+   * <p>后端给出赔偿区间 [min, max] 以及两个形状参数（amountPeak / amountSpread），
+   * 这里把区间等分成 6 段，以 amountPeak 为峰值段位、amountSpread 为 sigma 画钟形分布：
+   * 峰值位置随案件类型变化（拖欠工资偏上沿、加班费偏下沿、违法辞退居中），
+   * 离散度随证据完整度变化（证据越全越集中）。老数据缺参数时退回居中 + 1.25 的默认形状。</p>
    *
    * @param {Object} c 推演结果
    * @returns {Object|null} { labels, probs, cum, useWan }，无有效区间时返回 null
@@ -666,12 +859,21 @@
     var labels = [];
     var weights = [];
     var center = (AMOUNT_BUCKETS - 1) / 2;
+    // 峰值段位：后端给出则用后端的，缺省（历史数据/异常值）退回居中
+    var peak = (c.amountPeak === undefined || c.amountPeak === null || c.amountPeak === '')
+      ? center : Number(c.amountPeak);
+    if (isNaN(peak)) { peak = center; }
+    peak = Math.max(0, Math.min(AMOUNT_BUCKETS - 1, peak));
+    // 离散度：后端给出则用后端的，缺省退回固定 1.25
+    var sigma = (c.amountSpread === undefined || c.amountSpread === null || c.amountSpread === '')
+      ? AMOUNT_SIGMA : Number(c.amountSpread);
+    if (!(sigma > 0)) { sigma = AMOUNT_SIGMA; }
     for (var i = 0; i < AMOUNT_BUCKETS; i++) {
       var a = min + (max - min) * i / AMOUNT_BUCKETS;
       var b = min + (max - min) * (i + 1) / AMOUNT_BUCKETS;
       labels.push(bucketLabel(a, b, useWan));
-      var d = i - center;
-      weights.push(Math.exp(-(d * d) / (2 * AMOUNT_SIGMA * AMOUNT_SIGMA)));
+      var d = i - peak;
+      weights.push(Math.exp(-(d * d) / (2 * sigma * sigma)));
     }
     var sum = weights.reduce(function (s, w) { return s + w; }, 0);
     var probs = weights.map(function (w) {
@@ -721,22 +923,38 @@
     });
   }
 
-  /** 结果分布环形图配置 */
+  /** 胜诉结果走向扇形（环形）图配置：保留扇形图，优化配色、分隔、中心文字与图例可读性 */
   function pieOption(c) {
     var dist = outcomeDistribution(c);
     var p = clampProb(c.winProbability);
     return {
       color: OUTCOME_COLORS,
-      title: {
-        text: '胜诉 ' + p + '%',
-        left: '50%', top: '30%', textAlign: 'center',
-        textStyle: { fontSize: 15, fontWeight: 600, color: '#0e1115' }
+      animationDuration: 450,
+      tooltip: {
+        trigger: 'item',
+        formatter: '{b}：{c}%',
+        backgroundColor: '#fff',
+        borderColor: '#dfe3e6',
+        textStyle: { color: '#1c2126', fontSize: 12 }
       },
-      tooltip: { trigger: 'item', formatter: '{b}：{c}%' },
+      title: {
+        text: p + '%',
+        subtext: '综合胜算参考',
+        // left 必须用 '50%' 而不是 'center'：title 的 left:'center' 会按「整块文字左边缘」定位，
+        // 再叠加 textAlign:'center' 会整体左移半个标题宽（「综合胜算参考」压到左半圆环上）。
+        // '50%' + padding:0 才是真实圆心，标题块垂直中心与圆环中心（center:'41%'）对齐
+        left: '50%',
+        top: '33%',
+        padding: 0,
+        itemGap: 2,
+        textAlign: 'center',
+        textStyle: { fontSize: 22, fontWeight: 700, color: '#142b47', fontFamily: 'Segoe UI, Microsoft YaHei, sans-serif' },
+        subtextStyle: { fontSize: 11, color: '#55606b' }
+      },
       legend: {
-        bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8,
-        textStyle: { fontSize: 11, color: '#333942' },
-        // 图例直接带出百分比，不依赖悬浮也能读到数值
+        bottom: 2, left: 'center',
+        icon: 'circle', itemWidth: 8, itemHeight: 8, itemGap: 12,
+        textStyle: { fontSize: 12, color: '#3d4650' },
         formatter: function (name) {
           var hit = null;
           dist.forEach(function (d) { if (d.name === name) { hit = d; } });
@@ -744,12 +962,15 @@
         }
       },
       series: [{
+        name: '胜诉结果走向',
         type: 'pie',
-        radius: ['44%', '66%'],
-        center: ['50%', '38%'],
+        radius: ['52%', '74%'],
+        center: ['50%', '41%'],
         avoidLabelOverlap: true,
         label: { show: false },
-        emphasis: { scaleSize: 6 },
+        labelLine: { show: false },
+        itemStyle: { borderColor: '#ffffff', borderWidth: 2, borderRadius: 4 },
+        emphasis: { scale: true, scaleSize: 5 },
         data: dist
       }]
     };
@@ -760,7 +981,7 @@
     var d = amountDistribution(c);
     var unit = d.useWan ? '' : ' 元';
     return {
-      color: ['#4285f4', '#34a853'],
+      color: ['#1f3a5f', '#b0342a'],
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
@@ -775,20 +996,20 @@
       legend: {
         data: ['区间概率', '累计概率'], bottom: 0,
         icon: 'circle', itemWidth: 8, itemHeight: 8,
-        textStyle: { fontSize: 11, color: '#333942' }
+        textStyle: { fontSize: 11, color: '#3d4650' }
       },
       grid: { left: 46, right: 18, top: 18, bottom: 44 },
       xAxis: {
         type: 'category',
         data: d.labels,
-        axisLabel: { fontSize: 11, color: '#7f8d9f', hideOverlap: true },
+        axisLabel: { fontSize: 11, color: '#55606b', hideOverlap: true },
         axisLine: { lineStyle: { color: '#e7eaef' } },
         axisTick: { show: false }
       },
       yAxis: {
         type: 'value',
         max: 100,
-        axisLabel: { fontSize: 11, color: '#7f8d9f', formatter: '{value}%' },
+        axisLabel: { fontSize: 11, color: '#55606b', formatter: '{value}%' },
         splitLine: { lineStyle: { color: '#f0f2f5' } }
       },
       series: [
@@ -812,7 +1033,7 @@
   function showPlaceholder() {
     stopRunning();
     $('#result-title').text('推演前，你会拿到什么');
-    $('#result-desc').text('填写左侧案情，这里会生成胜诉概率与赔偿区间');
+    $('#result-desc').text('填写左侧案情，这里会生成胜诉倾向、赔偿计算过程与区间（假设情景模拟）');
     disposeCharts('#result-body');
     $('#result-body').hide().empty();
     $('#result-placeholder').show();
@@ -825,7 +1046,7 @@
   /** 展示推演结果（右栏由占位引导切换为报告；必须先显示容器再挂图表，否则宽度为 0） */
   function showResult(c) {
     $('#result-title').text('推演结果');
-    $('#result-desc').text('基于类案大数据的模拟分析，仅供参考');
+    $('#result-desc').text('基于内置规则的假设情景模拟，非真实判例统计，仅供参考');
     disposeCharts('#result-body');
     stopRunning();
     $('#result-body').html(renderResultHtml(c)).addClass('zf-fade-up').show();

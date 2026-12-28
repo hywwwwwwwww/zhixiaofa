@@ -10,17 +10,10 @@
 
   <!-- ======================================================================
        过滤器：注册顺序即执行顺序
-       1) JSON 请求体包装   2) 编码   3) 鉴权   4) 操作日志
+       1) 编码   2) JSON 请求体包装   3) GZIP   4) 鉴权   5) 操作日志
+       编码过滤器必须在 JSON 包装之前：后者要读请求体，先统一字符编码再读更稳妥
+       （JSON 包装器本身也已改为按 UTF-8 字节流解码，不依赖本顺序，双重保险）。
        ====================================================================== -->
-  <filter>
-    <filter-name>jsonBodyFilter</filter-name>
-    <filter-class>com.zhixiaofa.filter.JsonBodyFilter</filter-class>
-  </filter>
-  <filter-mapping>
-    <filter-name>jsonBodyFilter</filter-name>
-    <url-pattern>/api/*</url-pattern>
-  </filter-mapping>
-
   <filter>
     <filter-name>characterEncodingFilter</filter-name>
     <filter-class>com.zhixiaofa.filter.CharacterEncodingFilter</filter-class>
@@ -31,6 +24,33 @@
   </filter>
   <filter-mapping>
     <filter-name>characterEncodingFilter</filter-name>
+    <url-pattern>/*</url-pattern>
+  </filter-mapping>
+
+  <filter>
+    <filter-name>jsonBodyFilter</filter-name>
+    <filter-class>com.zhixiaofa.filter.JsonBodyFilter</filter-class>
+  </filter>
+  <filter-mapping>
+    <filter-name>jsonBodyFilter</filter-name>
+    <url-pattern>/api/*</url-pattern>
+  </filter-mapping>
+
+  <!--
+    GZIP 压缩：阶段六性能优化，对 CSS/JS/HTML/SVG 等文本静态资源做 gzip 压缩，
+    降低首次打开页面的传输体积（/api/ 接口不经过压缩，避免影响鉴权与日志链路）。
+    位置在编码过滤器之后、鉴权过滤器之前，注册顺序即执行顺序。
+  -->
+  <filter>
+    <filter-name>gzipFilter</filter-name>
+    <filter-class>com.zhixiaofa.filter.GzipFilter</filter-class>
+    <init-param>
+      <param-name>minSize</param-name>
+      <param-value>1024</param-value>
+    </init-param>
+  </filter>
+  <filter-mapping>
+    <filter-name>gzipFilter</filter-name>
     <url-pattern>/*</url-pattern>
   </filter-mapping>
 

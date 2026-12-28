@@ -37,6 +37,8 @@ public class CourtCaseDaoImpl implements CourtCaseDao {
         x.setTitle(ResultSets.getString(rs, "title"));
         x.setDescription(ResultSets.getString(rs, "description"));
         x.setCaseType(ResultSets.getString(rs, "case_type"));
+        x.setMonthlySalary(ResultSets.getBigDecimal(rs, "monthly_salary"));
+        x.setWorkMonths(ResultSets.getInteger(rs, "work_months"));
         x.setWinProbability(ResultSets.getBigDecimal(rs, "win_probability"));
         x.setCompensationMin(ResultSets.getBigDecimal(rs, "compensation_min"));
         x.setCompensationMax(ResultSets.getBigDecimal(rs, "compensation_max"));
@@ -66,13 +68,13 @@ public class CourtCaseDaoImpl implements CourtCaseDao {
     @Override
     public Long insert(CourtCase entity) {
         // 新增，返回自增主键
-        return JdbcExecutor.insertAndReturnKey(null, "INSERT INTO court_case (user_id, title, description, case_type, win_probability, compensation_min, compensation_max, similar_count, result_summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", entity.getUserId(), entity.getTitle(), entity.getDescription(), entity.getCaseType(), entity.getWinProbability(), entity.getCompensationMin(), entity.getCompensationMax(), entity.getSimilarCount(), entity.getResultSummary(), entity.getCreatedAt());
+        return JdbcExecutor.insertAndReturnKey(null, "INSERT INTO court_case (user_id, title, description, case_type, monthly_salary, work_months, win_probability, compensation_min, compensation_max, similar_count, result_summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", entity.getUserId(), entity.getTitle(), entity.getDescription(), entity.getCaseType(), entity.getMonthlySalary(), entity.getWorkMonths(), entity.getWinProbability(), entity.getCompensationMin(), entity.getCompensationMax(), entity.getSimilarCount(), entity.getResultSummary(), entity.getCreatedAt());
     }
 
     @Override
     public int update(CourtCase entity) {
         // 按主键更新全部字段
-        return JdbcExecutor.update(null, "UPDATE court_case SET user_id = ?, title = ?, description = ?, case_type = ?, win_probability = ?, compensation_min = ?, compensation_max = ?, similar_count = ?, result_summary = ?, created_at = ? WHERE id = ?", entity.getUserId(), entity.getTitle(), entity.getDescription(), entity.getCaseType(), entity.getWinProbability(), entity.getCompensationMin(), entity.getCompensationMax(), entity.getSimilarCount(), entity.getResultSummary(), entity.getCreatedAt(), entity.getId());
+        return JdbcExecutor.update(null, "UPDATE court_case SET user_id = ?, title = ?, description = ?, case_type = ?, monthly_salary = ?, work_months = ?, win_probability = ?, compensation_min = ?, compensation_max = ?, similar_count = ?, result_summary = ?, created_at = ? WHERE id = ?", entity.getUserId(), entity.getTitle(), entity.getDescription(), entity.getCaseType(), entity.getMonthlySalary(), entity.getWorkMonths(), entity.getWinProbability(), entity.getCompensationMin(), entity.getCompensationMax(), entity.getSimilarCount(), entity.getResultSummary(), entity.getCreatedAt(), entity.getId());
     }
 
     @Override

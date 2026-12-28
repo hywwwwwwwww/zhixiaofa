@@ -6,6 +6,7 @@ import com.zhixiaofa.common.ResultCode;
 import com.zhixiaofa.exception.BizException;
 import com.zhixiaofa.model.SysUser;
 import com.zhixiaofa.service.ServiceFactory;
+import com.zhixiaofa.util.LoginGuard;
 import com.zhixiaofa.util.RequestUtil;
 import com.zhixiaofa.util.StringUtil;
 
@@ -25,7 +26,6 @@ import java.util.Map;
  * <ul>
  *   <li>POST /api/auth/login     登录</li>
  *   <li>POST /api/auth/register  注册</li>
- *   <li>POST /api/auth/send-register-code  注册：给待注册邮箱发验证码</li>
  *   <li>POST /api/auth/send-register-code  注册：给待注册邮箱发验证码</li>
  *   <li>POST /api/auth/logout    退出</li>
  *   <li>POST /api/auth/forgot-password  找回密码：发邮箱验证码</li>
@@ -84,7 +84,22 @@ public class AuthServlet extends BaseServlet {
     private Result<?> login(HttpServletRequest req) {
         String username = paramOrBody(req, "username");
         String password = paramOrBody(req, "password");
-        SysUser user = ServiceFactory.user().login(username, password);
+        String ip = RequestUtil.getClientIp(req);
+        String blocked = LoginGuard.checkBlocked(username, ip);
+        if (blocked != null) {
+            log.warn("登录被限流: username={}, ip={}", username, ip);
+            throw new BizException(ResultCode.FORBIDDEN, blocked);
+        }
+        SysUser user;
+        try {
+            user = ServiceFactory.user().login(username, password);
+        } catch (BizException e) {
+            // 账号或密码错误 / 账号被禁用都计入失败次数（限流同时覆盖账号与 IP 两个维度）
+            LoginGuard.onFailure(username, ip);
+            throw e;
+        }
+        LoginGuard.onSuccess(username);
+        log.info("登录成功并建立会话: {} ({})", user.getUsername(), user.getRole());
         // 防会话固定攻击：登录成功后换一个新 session
         HttpSession old = req.getSession(false);
         if (old != null) {
@@ -93,7 +108,6 @@ public class AuthServlet extends BaseServlet {
         HttpSession session = req.getSession(true);
         session.setAttribute(SESSION_USER, user);
         session.setMaxInactiveInterval(60 * 60); // 1 小时
-        log.info("登录成功并建立会话: {} ({})", user.getUsername(), user.getRole());
         return Result.success("登录成功", user);
     }
 
@@ -134,7 +148,8 @@ public class AuthServlet extends BaseServlet {
     /**
      * 找回密码第一步：把 6 位验证码发到邮箱。
      *
-     * <p>返回同一句提示语，不透露该邮箱是否真的绑定过账号 —— 限流与「按成功处理」都在 Service 层。</p>
+     * <p>邮箱未绑定账号 / 账号禁用时 Service 层会直接报错（明确提示），
+     * 因此能走到这里就说明验证码确实已经发出。</p>
      */
     private Result<?> forgotPassword(HttpServletRequest req) {
         ServiceFactory.user().sendPasswordResetCode(

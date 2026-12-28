@@ -8,7 +8,7 @@
 <link rel="shortcut icon" href="../favicon.ico">
 <link rel="stylesheet" href="../vendor/bootstrap/bootstrap.min.css">
   <link rel="stylesheet" href="../vendor/bootstrap-icons/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="../css/app.css?v=20261021e">
+  <link rel="stylesheet" href="../css/app.css?v=20261228spj">
 </head>
 <body class="zf-theme-ink">
 
@@ -22,8 +22,8 @@
         <!-- 左列：两块内容用页签切换，避免纵向堆叠过长。
              id="history" 挂在 panel 外层（而不是面板上），保证首页跳转 #history 时
              锚点元素始终可见，不受当前激活页签影响 -->
-        <div class="zf-desk__panel" id="history">
-          <div class="zf-tabs" id="desk-tabs" role="tablist" aria-label="合同审查工作台面板">
+        <div class="zf-desk__panel zf-card zf-desk__cardbox" id="history" data-panel-scope>
+          <div class="zf-tabs zf-card-tabs" id="desk-tabs" role="tablist" aria-label="合同审查工作台面板">
             <button type="button" class="zf-tabs__tab zf-tabs__tab--active" role="tab"
                     id="zf-tab-input" data-name="input" aria-controls="zf-panel-input"
                     aria-selected="true" tabindex="0">
@@ -38,7 +38,7 @@
           </div>
 
         <!-- 页签面板 1：审查表单 -->
-        <div class="zf-card zf-desk__input" id="zf-panel-input"
+        <div class="zf-desk__input" id="zf-panel-input"
              role="tabpanel" aria-labelledby="zf-tab-input" tabindex="-1">
           <div class="zf-card__head">
             <div>
@@ -65,13 +65,28 @@
           <div class="zf-upload__divider"><span>或手动填写以下信息</span></div>
 
           <form id="contract-form" novalidate>
-            <div class="zf-form-group">
-              <p class="zf-subtitle">合同基本信息</p>
-              <div class="zf-grid zf-grid--2">
+            <div class="zf-field">
+              <div class="zf-field__head" style="display:flex;justify-content:space-between;align-items:center">
+                <label class="zf-form-label" for="cf-content" style="font-size:13px;font-weight:600">合同正文 <span style="color:var(--zf-danger)">*</span></label>
+                <span class="zf-form-hint" id="cf-count">已输入 0 字</span>
+              </div>
+              <textarea class="zf-form-control zf-contract-main-input" name="content" id="cf-content"
+                placeholder="上传 docx / pdf 会自动填入这里，也可以直接把合同全文粘贴进来"></textarea>
+              <div class="zf-form-error"></div>
+              <div class="zf-field__foot">
+                <div class="zf-form-hint">保留完整条款文本，识别效果更佳</div>
+              </div>
+            </div>
+
+            <details class="zf-meta-fold" id="cf-meta-fold">
+              <summary>
+                <span>合同基本信息（选填 · 上传后自动识别，核对可修改）</span>
+                <span class="zf-badge zf-badge--primary" id="cf-meta-summary-badge">已自动识别</span>
+              </summary>
+              <div class="zf-meta-fold__body">
                 <div class="zf-field">
                   <label class="zf-form-label" for="cf-name">合同文件名</label>
-                  <input class="zf-form-control" type="text" name="fileName" id="cf-name"
-                    placeholder="如：2024劳动合同" maxlength="50">
+                  <input class="zf-form-control" type="text" name="fileName" id="cf-name" placeholder="如：2024劳动合同" maxlength="50">
                 </div>
                 <div class="zf-field">
                   <label class="zf-form-label" for="cf-type">合同类型 <span style="color:var(--zf-danger)">*</span></label>
@@ -84,12 +99,6 @@
                   </select>
                   <div class="zf-form-error"></div>
                 </div>
-              </div>
-            </div>
-
-            <div class="zf-form-group">
-              <p class="zf-subtitle">当事人与签订时间</p>
-              <div class="zf-grid zf-grid--2">
                 <div class="zf-field">
                   <label class="zf-form-label" for="cf-a">甲方</label>
                   <input class="zf-form-control" type="text" name="partyA" id="cf-a" placeholder="公司全称" maxlength="50">
@@ -98,56 +107,27 @@
                   <label class="zf-form-label" for="cf-b">乙方</label>
                   <input class="zf-form-control" type="text" name="partyB" id="cf-b" placeholder="你的姓名" maxlength="50">
                 </div>
-              </div>
-              <!-- 签订日期：只保留日历按钮，点按钮唤起原生日历选择；
-                   原生的年月日三段显示在小列里会挤到看不清，故改为
-                   只读文本框 + 日历按钮的形态。
-                   标签内联（.zf-field--inline）让整行从 71px 降到 40px，
-                   且日历按钮的左边缘与上方「甲方」输入框的左边缘对齐，
-                   三者右边缘也落在同一条竖线上，形成整齐的纵向对齐轴 -->
-              <div class="zf-field zf-field--inline">
-                <label class="zf-form-label" for="cf-date">签订日期</label>
-                <div class="zf-datepick" id="cf-date-wrap">
-                  <button type="button" class="zf-datepick__btn" id="cf-date-btn"
-                          aria-label="打开日历选择签订日期">
-                    <i class="bi bi-calendar3" aria-hidden="true"></i>
-                  </button>
-                  <input class="zf-form-control zf-datepick__text" type="text" id="cf-date-text"
-                    placeholder="请选择日期" readonly>
-                  <!-- 真正存值的原生 date 控件：视觉上隐藏但保持可访问与可编程赋值 -->
-                  <input class="zf-datepick__native" type="date" name="signDate" id="cf-date" tabindex="-1" aria-hidden="true">
+                <div class="zf-field zf-field--inline zf-field--full">
+                  <label class="zf-form-label" for="cf-date">签订日期</label>
+                  <div class="zf-datepick" id="cf-date-wrap">
+                    <button type="button" class="zf-datepick__btn" id="cf-date-btn" aria-label="打开日历选择签订日期"><i class="bi bi-calendar3" aria-hidden="true"></i></button>
+                    <input class="zf-form-control zf-datepick__text" type="text" id="cf-date-text" placeholder="请选择日期" readonly>
+                    <input class="zf-datepick__native" type="date" name="signDate" id="cf-date" tabindex="-1" aria-hidden="true">
+                  </div>
                 </div>
               </div>
-            </div>
-
-            <div class="zf-form-group">
-              <p class="zf-subtitle">合同正文</p>
-              <div class="zf-field">
-                <label class="zf-form-label" for="cf-content">正文内容 <span style="color:var(--zf-danger)">*</span></label>
-                <textarea class="zf-form-control" name="content" id="cf-content" rows="3"
-                  placeholder="上传 docx / pdf 会自动填入这里，也可以直接把合同全文粘贴进来"></textarea>
-                <div class="zf-form-error"></div>
-                <div class="zf-field__foot">
-                  <div class="zf-form-hint">保留完整条款文本，识别效果更佳</div>
-                  <div class="zf-form-hint" id="cf-count">已输入 0 字</div>
-                </div>
-              </div>
-            </div>
+            </details>
 
             <div class="zf-form-actions">
-              <span class="zf-form-actions__tip"><i class="bi bi-shield-check"></i> 内容仅用于本次风险分析</span>
-              <button type="button" class="zf-btn zf-btn--ghost" id="cf-reset">
-                <i class="bi bi-arrow-counterclockwise"></i>清空重填
-              </button>
-              <button type="submit" class="zf-btn zf-btn--primary" id="cf-submit">
-                <i class="bi bi-search"></i>开始审查
-              </button>
+              <span class="zf-form-actions__tip"><i class="bi bi-shield-check"></i> 审查结果会保存到“我的合同档案”；启用 AI 时条款片段会发送至模型服务生成说明</span>
+              <button type="button" class="zf-btn zf-btn--ghost" id="cf-reset"><i class="bi bi-arrow-counterclockwise"></i>清空重填</button>
+              <button type="submit" class="zf-btn zf-btn--primary" id="cf-submit"><i class="bi bi-search"></i>开始审查</button>
             </div>
           </form>
           </div>
 
           <!-- 页签面板 2：我的合同档案 -->
-          <div class="zf-card zf-desk__history" id="zf-panel-history"
+          <div class="zf-desk__history" id="zf-panel-history"
                role="tabpanel" aria-labelledby="zf-tab-history" tabindex="-1" hidden>
             <div class="zf-card__head">
               <div>
@@ -248,7 +228,7 @@
 <script src="../vendor/bootstrap/bootstrap.bundle.min.js"></script>
 <script src="../vendor/mammoth/mammoth.browser.min.js"></script>
 <script src="../vendor/pdfjs/pdf.min.js"></script>
-<script src="../js/common.js?v=20261021e"></script>
+<script src="../js/common.js?v=20261228spj"></script>
 <script>
 /**
  * @file contract-review.html —— 合同智能审查
@@ -283,6 +263,11 @@
 
   /** 最近一次审查结果，供「复制报告」等底部操作复用 */
   var lastResult = null;
+
+  // 站内无刷新切换离开本页时停止「推演中」阶段计时器（runningTimer 声明在后，var 提升可访问）
+  ZF.onPageLeave(function () {
+    if (runningTimer) { window.clearInterval(runningTimer); runningTimer = null; }
+  });
 
   ZF.initPage({ active: 'contract', title: '合同智能审查', sub: '逐条扫描风险条款，守护签约安全' })
     .then(function () {
@@ -433,6 +418,144 @@
     // 与结果卡头部的「返回上传」是同一个动作，共用一份实现，避免两处行为漂移
     $('#result-again').on('click', backToInput);
     $('#result-back').on('click', backToInput);
+    // 风险卡操作（事件委托 + data-idx 从 lastResult 取对象，避免把原文塞进 HTML 属性）
+    $('#result-body').on('click', '.js-copy-sug', function () {
+      if (!lastResult || !lastResult.risks) { return; }
+      var r = lastResult.risks[parseInt($(this).attr('data-idx'), 10)];
+      if (r && r.suggestion) {
+        ZF.copyText('建议改为：' + r.suggestion + (r.lawName ? '（依据：《' + String(r.lawName).replace(/[《》]/g, '') + '》' + (r.lawArticleNo || '') + '）' : ''), '修改建议已复制，可直接发给对方协商');
+      }
+    });
+    $('#result-body').on('click', '.js-locate-risk', function () {
+      locateRiskClause(parseInt($(this).attr('data-idx'), 10));
+    });
+  }
+
+  /**
+   * 去掉全部空白（含换行与全角空格 \u3000），并记录去空白后每个字符在原文中的下标。
+   * 后端 clauseContent 是 compact 后的片段（空白已被抹掉），直接 indexOf 原 textarea 必然对不上；
+   * 只有两边同一口径压缩再查，才能把命中位置映射回原文选区。
+   */
+  function compactWithMap(raw) {
+    var text = '';
+    var map = [];
+    for (var i = 0; i < raw.length; i++) {
+      var ch = raw.charAt(i);
+      if (/\s/.test(ch)) { continue; }
+      text += ch;
+      map.push(i);
+    }
+    return { text: text, map: map };
+  }
+
+  /** 条款片段转成与 compactWithMap 同口径的查找串（去空白 + 去首尾省略号） */
+  function compactNeedle(s) {
+    return String(s || '').replace(/\s+/g, '').replace(/^\.+|\.+$/g, '');
+  }
+
+  /** 在压缩正文里查找条款片段；整段未命中时逐级放宽为前 14 字、中段 8 字 */
+  function findClauseMatch(compactText, needle) {
+    if (!needle) { return null; }
+    var pos = compactText.indexOf(needle);
+    if (pos >= 0) { return { pos: pos, len: needle.length }; }
+    if (needle.length > 14) {
+      var head = needle.slice(0, 14);
+      pos = compactText.indexOf(head);
+      if (pos >= 0) { return { pos: pos, len: head.length }; }
+    }
+    if (needle.length >= 8) {
+      var s = Math.floor((needle.length - 8) / 2);
+      var mid = needle.slice(s, s + 8);
+      pos = compactText.indexOf(mid);
+      if (pos >= 0) { return { pos: pos, len: mid.length }; }
+    }
+    return null;
+  }
+
+  /**
+   * 让 textarea 内指定字符位置滚到可视区上 1/3 处。
+   * 不能按「\n 行号 × 行高」算：合同条款常是一整段长行，会按宽度折成多行，数换行会偏出很多。
+   * 这里用同字体同宽度的隐藏镜像节点，在目标字符前插零宽标记，实测它落在第几行。
+   */
+  function revealTextareaLine(ta, index) {
+    var cs = window.getComputedStyle(ta);
+    var mir = document.createElement('div');
+    var props = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing',
+      'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'textIndent', 'tabSize'];
+    for (var i = 0; i < props.length; i++) {
+      mir.style[props[i]] = cs[props[i]];
+    }
+    mir.style.position = 'absolute';
+    mir.style.visibility = 'hidden';
+    mir.style.left = '-9999px';
+    mir.style.top = '0';
+    mir.style.height = 'auto';
+    mir.style.boxSizing = 'content-box';
+    mir.style.border = '0';
+    var padL = parseFloat(cs.paddingLeft) || 0;
+    var padR = parseFloat(cs.paddingRight) || 0;
+    mir.style.width = Math.max(0, ta.clientWidth - padL - padR) + 'px';
+    mir.style.whiteSpace = 'pre-wrap';
+    mir.style.wordWrap = 'break-word';
+    mir.style.overflowWrap = 'break-word';
+    mir.style.pointerEvents = 'none';
+    mir.textContent = ta.value.slice(0, index);
+    var mark = document.createElement('span');
+    mark.textContent = '\u200b';
+    mir.appendChild(mark);
+    document.body.appendChild(mir);
+    var lineTop = mark.offsetTop;
+    document.body.removeChild(mir);
+    var max = Math.max(0, ta.scrollHeight - ta.clientHeight);
+    ta.scrollTop = Math.max(0, Math.min(lineTop - ta.clientHeight / 3, max));
+  }
+
+  /** 把合同档案的原文与基本信息回填到左侧表单：定位原文依赖左侧有同一份正文 */
+  function fillFormFromContract(c) {
+    if (!c) { return; }
+    if (typeof c.content === 'string') { $('#cf-content').val(c.content); }
+    if (c.fileName) { $('#cf-name').val(c.fileName); }
+    if (c.contractType) { $('#cf-type').val(c.contractType); }
+    if (c.partyA) { $('#cf-a').val(c.partyA); }
+    if (c.partyB) { $('#cf-b').val(c.partyB); }
+    $('#cf-date').val(String(c.signDate || '').slice(0, 10));
+    if ($.fn.zfSyncDate) { $('#cf-date').zfSyncDate(); }
+    updateCount();
+    ZF.clearValidate($('#contract-form'));
+  }
+
+  /** 在左侧合同正文 textarea 中定位并选中风险对应片段 */
+  function locateRiskClause(idx) {
+    if (!lastResult || !lastResult.risks) { return; }
+    var r = lastResult.risks[idx];
+    if (!r) { return; }
+    var ta = document.getElementById('cf-content');
+    if (!ta) { return; }
+    // 确保左侧切到「上传审查」表单页签（而不是合同档案页签）
+    showTab('input');
+    var val = ta.value || '';
+    var needle = compactNeedle(r.clauseContent);
+    var compact = compactWithMap(val);
+    var found = findClauseMatch(compact.text, needle);
+    // 左侧正文不是这份报告对应的原文（被清空 / 改成了别的合同）：回填原文后再定位一次
+    if (!found && lastResult.content && lastResult.content !== val) {
+      fillFormFromContract(lastResult);
+      val = ta.value || '';
+      compact = compactWithMap(val);
+      found = findClauseMatch(compact.text, needle);
+    }
+    if (!found) {
+      ZF.toast('未能在当前正文里精确定位该片段，请按右侧引用原文手动核对', 'info', 3200);
+      scrollBelowTopbar(ta);
+      return;
+    }
+    var rawStart = compact.map[found.pos];
+    var rawEnd = compact.map[found.pos + found.len - 1] + 1;
+    try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); }
+    ta.setSelectionRange(rawStart, rawEnd);
+    revealTextareaLine(ta, rawStart);
+    scrollBelowTopbar(ta);
+    ZF.toast('已在左侧正文中高亮选中对应片段', 'success', 1800);
   }
 
   /** 把风险报告拼成纯文本，供复制到剪贴板 */
@@ -443,7 +566,7 @@
     rows.push('风险等级：' + riskLevelText(c.riskLevel) + '，共 ' + (c.riskCount || risks.length) + ' 个风险点');
     if (!risks.length) {
       rows.push('');
-      rows.push('未发现明显风险，合同相对规范。');
+      rows.push('未命中内置风险规则，不代表合同没有风险，请人工逐条核对全部条款。');
     } else {
       risks.forEach(function (r, i) {
         rows.push('');
@@ -452,7 +575,7 @@
         if (r.clauseContent) { rows.push('   原文：' + r.clauseContent); }
         if (r.riskDesc) { rows.push('   风险：' + r.riskDesc); }
         if (r.suggestion) { rows.push('   建议：' + r.suggestion); }
-        if (r.lawName) { rows.push('   依据：' + r.lawName + (r.lawArticleNo ? ' ' + r.lawArticleNo : '')); }
+        if (r.lawName) { rows.push('   依据：《' + r.lawName + '》' + (r.lawArticleNo ? ' ' + r.lawArticleNo : '')); }
       });
     }
     rows.push('');
@@ -462,10 +585,26 @@
 
   /** 风险等级的纯文本，供复制与行动清单使用 */
   function riskLevelText(level) {
-    if (level === 'high') { return '高风险'; }
-    if (level === 'medium') { return '中风险'; }
-    if (level === 'low') { return '低风险'; }
+    var key = levelKey(level);
+    if (key === 'high') { return '高风险'; }
+    if (key === 'medium') { return '中风险'; }
+    if (key === 'low') { return '低风险'; }
     return '未见明显风险';
+  }
+
+  /**
+   * 把后端返回的风险等级归一成 high / medium / low。
+   *
+   * <p>后端 `contract.risk_level` 与 `contract_risk.risk_level` 存的是中文「高/中/低」，
+   * 而页内的计数、排序、行动建议判断都用英文枚举；两边不一致会导致
+   * 「整体等级永远是未见明显风险、高中低永远是 0/0/N」。这里统一收口，
+   * 两种写法都接受，避免以后再踩同一个坑。</p>
+   */
+  function levelKey(level) {
+    if (level === '高' || level === 'high') { return 'high'; }
+    if (level === '中' || level === 'mid' || level === 'medium') { return 'medium'; }
+    if (level === '低' || level === 'low') { return 'low'; }
+    return '';
   }
 
   /* ==================================================================
@@ -666,12 +805,33 @@
     return best;
   }
 
+  /** 识别值是否只是占位符（下划线 / 横线 / 空白），而不是真实的姓名或公司名 */
+  function isPlaceholderParty(v) {
+    if (!v) { return true; }
+    var s = String(v).replace(/[\s\u3000]/g, '');
+    if (s.length < 2) { return true; }
+    return /^[_\-—－=＝*·.。、]+$/.test(s);
+  }
+
+  /** 清理识别到的当事人名称：去首尾空白与尾部标点，占位符返回空串 */
+  function cleanParty(v) {
+    var s = String(v || '').replace(/^[\s\u3000]+|[\s\u3000]+$/g, '').replace(/[与和、,，.。；;]+$/, '').trim();
+    if (isPlaceholderParty(s) || s.length > 30) { return ''; }
+    return s;
+  }
+
   /**
    * 从正文中提取当事人名称。
    *
-   * <p>兼容「甲方：X」「甲方（用人单位）: X」等写法；
-   * 遇到换行、连续空格、全角空格或对方称谓即停止，
-   * 避免把「甲方：A　　乙方：B」这种同一行的写法整行吞掉。</p>
+   * <p>兼容两类版式：</p>
+   * <ol>
+   *   <li>PDF / Word 抽取常见的分栏抬头：「乙方（劳动者）」→ 下一行「姓　　名」→ 再下一行才是姓名；</li>
+   *   <li>行内冒号写法：「甲方：X」「甲方（用人单位）: X」，遇到换行、连续空格、全角空格或对方称谓即停止，
+   *       避免把「甲方：A　　乙方：B」这种同一行的写法整行吞掉。</li>
+   * </ol>
+   *
+   * <p>识别到的值若是纯占位符（如签字栏的「________________」）一律丢弃继续找下一种版式，
+   * 避免拿到签字栏空白而漏掉抬头处的真实姓名。</p>
    *
    * @param {string} text 合同正文
    * @param {Array<string>} labels 该方的可能叫法
@@ -679,15 +839,25 @@
    * @returns {string} 提取到的名称，失败返回空串
    */
   function extractParty(text, labels, stops) {
-    var stopGroup = (stops && stops.length) ? '|' + stops.join('|') : '';
-    var re = new RegExp('(?:' + labels.join('|') + ')' +
-      '(?:（[^）]{0,10}）|\\([^)]{0,10}\\))?\\s*[:：]\\s*' +
-      '([^\\n，,；;：:]{2,30}?)(?=\\s{2,}|\\u3000|\\n|$' + stopGroup + ')');
-    var m = text.match(re);
-    if (!m) {
-      return '';
+    var labelPat = '(?:' + labels.join('|') + ')';
+    var qualPat = '(?:（[^）]{0,12}）|\\([^)]{0,12}\\))?';
+    var stopGroup = (stops && stops.length) ? '(?:' + stops.join('|') + ')' : '';
+    var m;
+    // 版式一：分栏抬头——「乙方（劳动者）」之后出现「名称 / 姓名」标签，再往后一格才是名称
+    var blockRe = new RegExp('(?:^|[\\r\\n])[ \\t\\u3000]*' + labelPat + qualPat +
+      '[ \\t\\u3000\\r\\n]+(?:名[ \\t\\u3000]*称|姓[ \\t\\u3000]*名)[ \\t\\u3000]*[:：]?[ \\t\\u3000\\r\\n]*([^\\r\\n]{2,30})', 'g');
+    while ((m = blockRe.exec(text)) !== null) {
+      var bv = cleanParty(m[1]);
+      if (bv) { return bv; }
     }
-    return m[1].replace(/[\s\u3000]+$/, '').replace(/[与和、,，.。]+$/, '').trim();
+    // 版式二：行内冒号
+    var inlineRe = new RegExp(labelPat + qualPat + '[ \\t\\u3000]*[:：][ \\t\\u3000]*' +
+      '([^\\n，,；;：:]{2,30}?)(?=[ \\t\\u3000]{2,}|\\u3000|\\n|$' + (stopGroup ? '|' + stopGroup : '') + ')', 'g');
+    while ((m = inlineRe.exec(text)) !== null) {
+      var iv = cleanParty(m[1]);
+      if (iv) { return iv; }
+    }
+    return '';
   }
 
   /**
@@ -908,6 +1078,14 @@
         contractType: { required: true, message: '请选择合同类型' },
         content: { required: true, message: '请上传文件或粘贴合同正文' }
       })) {
+        // 必填项位于折叠块内时，校验失败自动展开并聚焦，避免“报错了却看不见红框”
+        var $invalid = $form.find('.zf-field--invalid').first();
+        if ($invalid.length) {
+          var $details = $invalid.closest('details');
+          if ($details.length) { $details.prop('open', true); }
+          var $input = $invalid.find('input, select, textarea').first();
+          if ($input.length) { $input.trigger('focus'); }
+        }
         return;
       }
       var $btn = $('#cf-submit');
@@ -934,7 +1112,7 @@
   }
 
   /**
-   * 渲染风险体检报告（整体等级 + 逐条风险）。
+   * 渲染风险体检报告：风险结论横幅 + 带色条风险卡（定位原文 / 复制建议）。
    * @param {Object} c 合同对象（含 riskLevel / riskCount / risks[]）
    * @returns {string} HTML 片段
    */
@@ -942,68 +1120,71 @@
     var risks = c.risks || [];
     var high = 0, medium = 0, low = 0;
     risks.forEach(function (r) {
-      if (r.riskLevel === 'high') { high++; }
-      else if (r.riskLevel === 'medium') { medium++; }
+      var key = levelKey(r.riskLevel);
+      if (key === 'high') { high++; }
+      else if (key === 'medium') { medium++; }
       else { low++; }
     });
 
-    // 首行：整体等级 + 三档风险计数，横向铺满（右栏宽，单行放得下）
-    var html = ['<div class="zf-result-top"><div class="zf-result-metrics">'];
-    html.push('<div class="zf-metric"><p class="zf-metric__label">整体风险等级</p>' +
-      '<p class="zf-metric__value">' + riskLevelText(c.riskLevel) + '</p></div>');
-    html.push('<div class="zf-metric"><p class="zf-metric__label">风险点总数</p>' +
-      '<p class="zf-metric__value">' + (c.riskCount || risks.length) + ' 个</p></div>');
-    html.push('<div class="zf-metric"><p class="zf-metric__label">高 / 中 / 低</p>' +
-      '<p class="zf-metric__value">' + high + ' / ' + medium + ' / ' + low + '</p></div>');
-    html.push('<div class="zf-metric"><p class="zf-metric__label">合同类型</p>' +
-      '<p class="zf-metric__value">' + ZF.escape(c.contractType || '其他') + '</p></div>');
-    html.push('</div></div>');
+    var html = [];
+    if (!risks.length) {
+      html.push('<div class="zf-risk-banner zf-risk-banner--low">' +
+        '<div class="zf-risk-banner__seal">未见明显风险</div>' +
+        '<div><div class="zf-risk-banner__title">当前未扫描出明显的高/中风险条款</div>' +
+        '<div class="zf-risk-banner__sub">合同类型：' + ZF.escape(c.contractType || '其他') + ' · 签约后仍注意留存盖章原件</div></div></div>');
+    } else {
+      var bannerCls = high > 0 ? '' : (medium > 0 ? ' zf-risk-banner--mid' : ' zf-risk-banner--low');
+      var sealText = high > 0 ? ('高风险 · ' + high + ' 处') : (medium > 0 ? ('中风险 · ' + medium + ' 处') : ('低风险 · ' + low + ' 处'));
+      html.push('<div class="zf-risk-banner' + bannerCls + '">' +
+        '<div class="zf-risk-banner__seal">' + sealText + '</div>' +
+        '<div><div class="zf-risk-banner__title">' +
+          (high > 0 ? '签约前建议优先协商修改高风险条款' : (medium > 0 ? '部分条款建议进一步明确约定' : '风险整体可控，注意留存书面凭证')) + '</div>' +
+        '<div class="zf-risk-banner__sub">共 ' + (c.riskCount || risks.length) + ' 个风险点（高 ' + high + ' / 中 ' + medium + ' / 低 ' + low + '） · ' + ZF.escape(c.contractType || '其他') + '</div></div></div>');
+    }
+
+    // 为「定位原文」和「单条复制建议」准备当前结果快照
+    lastResult = c;
 
     if (!risks.length) {
-      html.push('<div class="zf-empty" style="padding:24px 0"><i class="bi bi-emoji-smile zf-empty__icon"></i>未发现明显风险，合同相对规范</div>');
+      html.push('<div class="zf-empty" style="padding:18px 0"><i class="bi bi-emoji-smile zf-empty__icon"></i>未发现明显风险，合同相对规范</div>');
     } else {
       html.push('<p class="zf-subtitle">风险点明细（按严重程度排序）</p>');
-      // 高风险排前面，让用户先看到最该改的条款
-      var sorted = risks.slice().sort(function (a, b) {
-        return riskWeight(b.riskLevel) - riskWeight(a.riskLevel);
-      });
-      sorted.forEach(function (r) {
-        html.push('<div class="zf-risk">');
-        html.push('<div class="zf-risk__head">');
-        html.push(ZF.riskBadge(r.riskLevel));
+      var indexed = risks.map(function (r, idx) { return { r: r, idx: idx }; });
+      indexed.sort(function (a, b) { return riskWeight(b.r.riskLevel) - riskWeight(a.r.riskLevel); });
+      indexed.forEach(function (pair) {
+        var r = pair.r;
+        var key = levelKey(r.riskLevel) || 'low';
+        html.push('<div class="zf-risk zf-risk--' + key + '">');
+        html.push('<div class="zf-risk__head">' + ZF.riskBadge(r.riskLevel));
         if (r.clauseNo) {
-          html.push('<span class="zf-risk__clause">条款 ' + ZF.escape(r.clauseNo) + '</span>');
+          html.push('<span class="zf-risk__clause">' + ZF.escape(r.clauseNo) + '</span>');
         }
         html.push('</div>');
-        if (r.clauseContent) {
-          html.push('<div class="zf-quote">' + ZF.escape(r.clauseContent) + '</div>');
-        }
-        if (r.riskDesc) {
-          html.push('<p class="zf-risk__desc"><strong>风险：</strong>' + ZF.escape(r.riskDesc) + '</p>');
-        }
-        if (r.suggestion) {
-          html.push('<p class="zf-risk__sug"><i class="bi bi-lightbulb"></i> 建议：' + ZF.escape(r.suggestion) + '</p>');
-        }
+        if (r.clauseContent) { html.push('<div class="zf-quote">' + ZF.escape(r.clauseContent) + '</div>'); }
+        if (r.riskDesc) { html.push('<p class="zf-risk__desc"><strong>风险：</strong>' + ZF.escape(r.riskDesc) + '</p>'); }
+        if (r.suggestion) { html.push('<p class="zf-risk__sug"><i class="bi bi-lightbulb"></i> 建议：' + ZF.escape(r.suggestion) + '</p>'); }
         if (r.lawName) {
-          html.push('<p class="zf-risk__law"><i class="bi bi-book"></i> 关联法规：' + ZF.escape(r.lawName) +
+          html.push('<p class="zf-risk__law"><i class="bi bi-book"></i> 关联法规：《' + ZF.escape(String(r.lawName).replace(/[《》]/g, '')) + '》' +
             (r.lawArticleNo ? (' ' + ZF.escape(r.lawArticleNo)) : '') + '</p>');
         }
+        html.push('<div class="zf-risk__ops">' +
+          '<button type="button" class="zf-btn zf-btn--sm zf-btn--outline js-locate-risk" data-idx="' + pair.idx + '"><i class="bi bi-crosshair"></i>定位原文</button>' +
+          (r.suggestion ? '<button type="button" class="zf-btn zf-btn--sm zf-btn--ghost js-copy-sug" data-idx="' + pair.idx + '">复制建议措辞</button>' : '') +
+          '</div>');
         html.push('</div>');
       });
     }
 
-    // 后续行动 + 口径说明：补齐右栏中段，避免风险条目少时下方大片留白
     html.push(renderActions(c, risks));
-    html.push('<p class="zf-note">审查口径：以《劳动合同法》及配套司法解释为基准，' +
-      '扫描试用期期限、违约金、竞业限制补偿、社保缴纳、加班补偿与单方解除条件等高频条款；' +
-      '结果基于规则匹配，不构成法律意见，重大签约请咨询执业律师。</p>');
+    html.push('<p class="zf-note">审查口径：基于内置规则扫描高频风险条款，结果仅供参考，不构成法律意见；重大签约请咨询执业律师。</p>');
     return html.join('');
   }
 
   /** 风险等级权重，用于把高风险排到前面 */
   function riskWeight(level) {
-    if (level === 'high') { return 3; }
-    if (level === 'medium') { return 2; }
+    var key = levelKey(level);
+    if (key === 'high') { return 3; }
+    if (key === 'medium') { return 2; }
     return 1;
   }
 
@@ -1015,14 +1196,14 @@
    */
   function renderActions(c, risks) {
     var hasHigh = false;
-    risks.forEach(function (r) { if (r.riskLevel === 'high') { hasHigh = true; } });
+    risks.forEach(function (r) { if (levelKey(r.riskLevel) === 'high') { hasHigh = true; } });
     var items = [];
     if (hasHigh) {
       items.push(['bi-exclamation-triangle', '存在高风险条款：签约前务必与对方协商修改，或要求书面补充说明']);
     } else if (risks.length) {
       items.push(['bi-pencil-square', '风险可控：可就中低风险条款提出修改意见，留痕后签约']);
     } else {
-      items.push(['bi-check2-circle', '条款相对规范：正常签约即可，注意留存一份盖章原件']);
+      items.push(['bi-check2-circle', '未触发风险规则：仍建议逐条核对全部条款后再签约，并留存一份盖章原件']);
     }
     items.push(['bi-folder-check', '保存原件：劳动合同、offer、工资流水与沟通记录一并归档']);
     items.push(['bi-hourglass-split', '注意时效：劳动争议仲裁时效为 1 年，自知道权利被侵害之日起算']);
@@ -1136,6 +1317,8 @@
     $('#result-back').show();
     $('#result-body').html('<div class="zf-loading">加载合同风险明细…</div>').show();
     ZF.get('/contracts/' + id).then(function (c) {
+      // 档案载入时把原文与基本信息回填左侧：「定位原文」要在左侧正文里找得到对应片段
+      fillFormFromContract(c);
       showResult(c);
       ZF.toast('已载入合同风险明细', 'info');
     }).catch(function () {

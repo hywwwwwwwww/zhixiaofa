@@ -141,6 +141,12 @@ public final class JdbcExecutor {
     /**
      * 在事务中执行多条 DML：正常提交，异常回滚。
      *
+     * <p>注意 {@code callback} 里 DAO 抛出的 {@link DaoException}、业务层抛的
+     * {@code BizException} 都是运行时异常，之前只 catch {@link SQLException} 会导致
+     * **跳过 rollback**，随后 finally 里的 {@code setAutoCommit(true)} 把已执行的 DML
+     * 隐式提交 —— 出现「接口报错但数据写了一半」。这里改为捕获 {@link Throwable}，
+     * 回滚后再原样抛出运行时异常（{@code SQLException} 仍包装为 {@link DaoException}）。</p>
+     *
      * @param callback 事务体
      * @param <T>      返回值类型
      * @return 事务体返回值
@@ -154,13 +160,22 @@ public final class JdbcExecutor {
             T result = callback.execute(c);
             c.commit();
             return result;
-        } catch (SQLException e) {
+        } catch (Throwable t) {
             try {
                 c.rollback();
             } catch (SQLException re) {
                 log.error("事务回滚失败", re);
             }
-            throw new DaoException("事务执行失败", e);
+            if (t instanceof SQLException) {
+                throw new DaoException("事务执行失败", t);
+            }
+            if (t instanceof RuntimeException) {
+                throw (RuntimeException) t;
+            }
+            if (t instanceof Error) {
+                throw (Error) t;
+            }
+            throw new DaoException("事务执行失败", t);
         } finally {
             try {
                 c.setAutoCommit(oldAutoCommit);

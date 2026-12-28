@@ -134,11 +134,23 @@ public final class RequestUtil {
         req.getParameterMap().forEach((k, v) -> {
             if (isSensitive(k)) {
                 map.put(k, "***");
+            } else if (isPrivateText(k) && v != null && v.length > 0) {
+                // 合同正文、案情描述、问答内容、文书填写参数等属于用户隐私文本：
+                // 操作日志只记长度，不落原文（后台日志页不再能看到用户的合同/案情片段）
+                map.put(k, "***（" + v[0].length() + " 字，已脱敏）");
             } else if (v != null && v.length > 0) {
                 map.put(k, StringUtil.abbreviate(StringUtil.oneLine(v[0]), 200));
             }
         });
         return map;
+    }
+
+    /** 隐私正文类参数：只记长度，不记原文 */
+    private static boolean isPrivateText(String key) {
+        String k = key.toLowerCase();
+        return k.contains("content") || k.contains("question") || k.contains("answer")
+                || k.contains("description") || k.equals("desc") || k.contains("params")
+                || k.contains("reason") || k.contains("fact");
     }
 
     private static boolean isSensitive(String key) {
@@ -153,13 +165,24 @@ public final class RequestUtil {
     /**
      * 取客户端真实 IP（兼容 Nginx 反向代理场景）。
      */
+    /**
+     * 取客户端真实 IP。
+     *
+     * <p><b>安全修正（M1）</b>：旧实现无条件采信 {@code X-Forwarded-For} 等请求头，
+     * 攻击者每次伪造随机 XFF 就能绕过「同 IP 每日发送次数」限流与登录 IP 限流，
+     * 并把操作日志里的 IP 写歪。现在默认只认 TCP 连接对端地址（{@code getRemoteAddr()}），
+     * 只有部署在可信反向代理（Nginx 等）之后、启动时显式加 {@code -Dzhixiaofa.trustProxy=true}
+     * 时才读取代理转发头。</p>
+     */
     public static String getClientIp(HttpServletRequest req) {
-        String[] headers = {"X-Forwarded-For", "X-Real-IP", "Proxy-Client-IP", "WL-Proxy-Client-IP"};
-        for (String h : headers) {
-            String ip = req.getHeader(h);
-            if (StringUtil.isNotEmpty(ip) && !"unknown".equalsIgnoreCase(ip)) {
-                int idx = ip.indexOf(',');
-                return idx > 0 ? ip.substring(0, idx).trim() : ip.trim();
+        if (Boolean.getBoolean("zhixiaofa.trustProxy")) {
+            String[] headers = {"X-Forwarded-For", "X-Real-IP", "Proxy-Client-IP", "WL-Proxy-Client-IP"};
+            for (String h : headers) {
+                String ip = req.getHeader(h);
+                if (StringUtil.isNotEmpty(ip) && !"unknown".equalsIgnoreCase(ip)) {
+                    int idx = ip.indexOf(',');
+                    return idx > 0 ? ip.substring(0, idx).trim() : ip.trim();
+                }
             }
         }
         return req.getRemoteAddr();

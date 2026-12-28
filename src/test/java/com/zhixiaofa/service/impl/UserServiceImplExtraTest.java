@@ -105,6 +105,36 @@ class UserServiceImplExtraTest {
     }
 
     @Test
+    @DisplayName("改资料：昵称含尖括号或超长被拒绝；注册昵称同样受校验")
+    void updateProfileRejectsBadNickname() {
+        when(userDao.findById(1L)).thenReturn(user(1L, "a@b.com"));
+        assertThrows(BizException.class,
+                () -> service.updateProfile(1L, "<img src=x onerror=alert(1)>", "a@b.com", null, null, null, null));
+        assertThrows(BizException.class,
+                () -> service.updateProfile(1L, "字".repeat(31), "a@b.com", null, null, null, null));
+        verify(userDao, never()).update(any(SysUser.class));
+        assertThrows(BizException.class, () -> service.register("newuser", "abc12345",
+                "<b>nick</b>", null, null, null, null));
+    }
+
+    @Test
+    @DisplayName("字段长度：资料/注册的超长城市、岗位、邮箱被拒绝（对齐 DB 列宽）")
+    void profileFieldLengthLimits() {
+        when(userDao.findById(1L)).thenReturn(user(1L, "a@b.com"));
+        assertThrows(BizException.class,
+                () -> service.updateProfile(1L, "昵称", null, null, "城".repeat(51), null, null));
+        assertThrows(BizException.class,
+                () -> service.updateProfile(1L, "昵称", null, null, null, "岗".repeat(51), null));
+        assertThrows(BizException.class,
+                () -> service.updateProfile(1L, "昵称", "a".repeat(95) + "@b.com", null, null, null, null));
+        // 注册入口同样校验（在唯一性查询之前）
+        assertThrows(BizException.class,
+                () -> service.register("newuser1", "abc12345", "昵称", "new@example.com", null, "城".repeat(51), null));
+        assertThrows(BizException.class,
+                () -> service.register("newuser1", "abc12345", "昵称", "new@example.com", null, null, "岗".repeat(51)));
+    }
+
+    @Test
     @DisplayName("改状态：非法状态值被拒绝")
     void updateStatusRejectsBadValue() {
         assertThrows(BizException.class, () -> service.updateStatus(2L, 9, 1L));

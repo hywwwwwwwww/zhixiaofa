@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>com.zhixiaofa</groupId>
-  <artifactId>legal-escort-assistant</artifactId>
+  <artifactId>zhixiaofa</artifactId>
   <version>1.0.0</version>
   <packaging>war</packaging>
   <name>职小法 - 职场新人智能法律助手</name>
@@ -129,8 +129,8 @@
           <!-- 数据文件放在纯 ASCII 路径：
                项目路径含中文时，javaagent 的 destfile 参数会在参数文件读写过程中乱码，
                导致 agent 无法落盘、报告为空。 -->
-          <destFile>D:/zhixiaofa-dev/jacoco.exec</destFile>
-          <dataFile>D:/zhixiaofa-dev/jacoco.exec</dataFile>
+          <destFile>${project.build.directory}/jacoco.exec</destFile>
+          <dataFile>${project.build.directory}/jacoco.exec</dataFile>
         </configuration>
         <executions>
           <execution>

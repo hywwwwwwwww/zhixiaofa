@@ -5,109 +5,291 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>法律文书起草 - 职小法</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg?v=20261021e">
-<link rel="shortcut icon" href="../favicon.ico">
-<link rel="stylesheet" href="../vendor/bootstrap/bootstrap.min.css">
+  <link rel="shortcut icon" href="../favicon.ico">
+  <link rel="stylesheet" href="../vendor/bootstrap/bootstrap.min.css">
   <link rel="stylesheet" href="../vendor/bootstrap-icons/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="../css/app.css?v=20261021e">
+  <link rel="stylesheet" href="../css/app.css?v=20261228spj">
+  <style>
+    /* ===== 文书起草 AI 工作台（只作用于本页，类名统一 doc-ai- 前缀） ===== */
+    .zf-app--doc-ai { height: 100vh; height: 100dvh; overflow: hidden; }
+    .zf-content--doc-ai { display: flex; flex-direction: column; padding: 16px 22px 18px; min-height: 0; }
+    #doc-desk { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    #doc-compose-view.doc-ai-live {
+      flex: 1; min-height: 0; display: grid;
+      grid-template-columns: minmax(360px, 420px) minmax(0, 1fr);
+      gap: 16px; align-items: stretch; height: auto;
+    }
+    #my-docs { flex: 1; min-height: 0; overflow-y: auto; }
+
+    /* 左侧：对话 / 手动填写 */
+    .doc-ai-chat {
+      background: #fff; border: 1px solid var(--zf-border); border-radius: var(--zf-radius-lg);
+      display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden;
+    }
+    .doc-ai-top {
+      flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--zf-border-2);
+    }
+    .doc-ai-seg { display: inline-flex; background: var(--zf-muted); padding: 3px; border-radius: 8px; gap: 2px; }
+    .doc-ai-seg button {
+      border: 0; background: transparent; padding: 6px 14px; font-size: 12.5px; font-weight: 600;
+      color: var(--zf-ink-3); border-radius: 6px; cursor: pointer; font-family: inherit; transition: all .15s;
+    }
+    .doc-ai-seg button.on { background: #fff; color: var(--zf-primary-strong); box-shadow: 0 1px 2px rgba(20, 43, 71, .12); }
+    .doc-ai-top-r { display: flex; align-items: center; gap: 4px; }
+    .doc-ai-ghost {
+      border: 0; background: transparent; color: var(--zf-ink-3); font-size: 12px; cursor: pointer;
+      padding: 6px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; font-family: inherit;
+    }
+    .doc-ai-ghost:hover { background: var(--zf-surface-1); color: var(--zf-ink); }
+    .doc-ai-ghost[hidden] { display: none !important; }
+    .doc-ai-ghost .zf-tabs__count { margin-left: 1px; }
+
+    .doc-ai-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .doc-ai-pane[hidden] { display: none !important; }
+    .doc-ai-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+
+    .doc-ai-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px 24px 30px; }
+    .doc-ai-empty[hidden] { display: none !important; }
+    .doc-ai-empty__mark {
+      width: 42px; height: 42px; border-radius: 13px; background: var(--zf-primary-strong); color: #fff;
+      display: grid; place-items: center; font-size: 18px; margin-bottom: 14px;
+    }
+    .doc-ai-empty h3 { margin: 0 0 18px; font-size: 20px; font-weight: 600; color: var(--zf-ink); letter-spacing: .5px; }
+    .doc-ai-hero {
+      width: 100%; display: flex; align-items: flex-end; gap: 8px; background: #fff;
+      border: 1px solid var(--zf-border-2); border-radius: 14px; padding: 10px 10px 10px 14px;
+      box-shadow: 0 2px 10px rgba(20, 43, 71, .05); transition: border-color .15s, box-shadow .15s;
+    }
+    .doc-ai-hero:focus-within { border-color: var(--zf-primary); box-shadow: 0 0 0 3px var(--zf-primary-a08); }
+    .doc-ai-hero textarea {
+      flex: 1; min-width: 0; border: 0; outline: 0; resize: none; background: transparent;
+      font-family: inherit; font-size: 14px; line-height: 1.65; color: var(--zf-ink);
+      min-height: 46px; max-height: 120px; padding: 4px 0;
+    }
+    .doc-ai-hero textarea::placeholder, .doc-ai-composer input::placeholder { color: var(--zf-ink-4); }
+    .doc-ai-send {
+      width: 34px; height: 34px; flex: 0 0 34px; border: 0; border-radius: 50%;
+      background: var(--zf-primary-strong); color: #fff; font-size: 15px; cursor: pointer;
+      display: grid; place-items: center; transition: background .15s;
+    }
+    .doc-ai-send:hover { background: var(--zf-primary); }
+    .doc-ai-send--sm { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 8px; font-size: 13px; }
+    .doc-ai-send:disabled { opacity: .5; cursor: not-allowed; }
+    .doc-ai-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 16px; }
+    .doc-ai-chips button {
+      border: 1px solid var(--zf-border); background: #fff; color: var(--zf-ink-2); font-size: 12.5px;
+      padding: 7px 13px; border-radius: 16px; cursor: pointer; font-family: inherit; transition: all .15s;
+    }
+    .doc-ai-chips button:hover { border-color: var(--zf-primary); color: var(--zf-primary-strong); background: var(--zf-info-soft); }
+
+    /* 对话流 */
+    .doc-ai-flow { display: flex; flex-direction: column; gap: 14px; padding: 18px 16px 10px; }
+    .doc-ai-flow[hidden] { display: none !important; }
+    .doc-ai-user {
+      align-self: flex-end; max-width: 86%; background: var(--zf-primary-strong); color: #fff;
+      padding: 9px 13px; border-radius: 14px 14px 4px 14px; font-size: 13px; line-height: 1.65;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .doc-ai-msg { display: flex; gap: 9px; align-items: flex-start; }
+    .doc-ai-ava {
+      width: 26px; height: 26px; flex: 0 0 26px; border-radius: 8px; background: var(--zf-primary-light);
+      color: var(--zf-primary-strong); display: grid; place-items: center; font-size: 12px; margin-top: 1px;
+    }
+    .doc-ai-body { flex: 1; min-width: 0; font-size: 13px; color: var(--zf-ink); }
+    .doc-ai-text { margin: 4px 0 8px; line-height: 1.7; color: var(--zf-ink); }
+    .doc-ai-text--history { color: var(--zf-ink-3); font-size: 12.5px; margin: 2px 0; }
+    .doc-ai-typing { display: flex; gap: 4px; padding: 10px 0 6px; }
+    .doc-ai-typing i { width: 6px; height: 6px; border-radius: 50%; background: #9aa7b6; animation: docAiDot 1.2s infinite; }
+    .doc-ai-typing i:nth-child(2) { animation-delay: .2s; }
+    .doc-ai-typing i:nth-child(3) { animation-delay: .4s; }
+    @keyframes docAiDot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+    .doc-ai-tplrow { display: flex; align-items: center; gap: 8px; margin: 1px 0 10px; }
+    .doc-ai-tplrow label { font-size: 12px; color: var(--zf-ink-3); margin: 0; font-weight: 400; }
+    .doc-ai-tplpick {
+      border: 1px solid var(--zf-border); background: #fff; border-radius: 7px; padding: 4px 8px;
+      font-size: 12.5px; font-weight: 600; color: var(--zf-primary-strong); font-family: inherit;
+      cursor: pointer; outline: 0; max-width: 190px;
+    }
+    .doc-ai-tplpick:focus { border-color: var(--zf-primary); }
+
+    .doc-ai-ask { border: 1px solid var(--zf-primary-a16); background: var(--zf-info-soft, #f8fafd); border-radius: 10px; padding: 12px 13px 10px; margin: 2px 0 12px; }
+    .doc-ai-ask__q { font-size: 13.5px; font-weight: 600; color: var(--zf-ink); margin-bottom: 9px; line-height: 1.5; }
+    .doc-ai-ask__opts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .doc-ai-opt {
+      font-size: 12px; border: 1px solid var(--zf-border-2); background: #fff; color: var(--zf-primary-strong);
+      padding: 4px 10px; border-radius: 14px; cursor: pointer; font-family: inherit; transition: all .12s;
+    }
+    .doc-ai-opt:hover { background: var(--zf-primary-strong); color: #fff; border-color: var(--zf-primary-strong); }
+    .doc-ai-ask__row { display: flex; gap: 6px; align-items: center; }
+    .doc-ai-ask__row .zf-form-control { flex: 1; min-width: 0; }
+    .doc-ai-ask__foot { display: flex; justify-content: flex-end; gap: 14px; margin-top: 9px; }
+    .doc-ai-link { border: 0; background: transparent; color: var(--zf-primary); cursor: pointer; font-size: 11.5px; padding: 0; font-family: inherit; }
+    .doc-ai-link:hover { text-decoration: underline; }
+    .doc-ai-link--gray { color: var(--zf-ink-3); }
+
+    .doc-ai-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
+    .doc-ai-cell {
+      border: 1px solid var(--zf-border); border-radius: 8px; padding: 6px 9px; cursor: pointer;
+      background: #fff; min-width: 0; transition: border-color .15s;
+    }
+    .doc-ai-cell:hover { border-color: var(--zf-primary); }
+    .doc-ai-cell.is-miss { border-style: dashed; border-color: #e8d5a8; background: #fffdf7; }
+    .doc-ai-cell__k { font-size: 10.5px; color: var(--zf-ink-3); display: flex; gap: 4px; align-items: center; }
+    .doc-ai-cell__v { font-size: 12.5px; margin-top: 2px; color: var(--zf-ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .doc-ai-cell.is-miss .doc-ai-cell__v { color: var(--zf-warning-ink); font-weight: 400; }
+    .doc-ai-cell input {
+      width: 100%; border: 0; outline: 0; font-size: 12.5px; font-weight: 600; color: var(--zf-ink);
+      padding: 0; background: transparent; font-family: inherit; margin-top: 2px;
+    }
+    .doc-ai-tag { font-style: normal; font-size: 9px; line-height: 13px; background: var(--zf-primary-light); color: var(--zf-primary-ink); border-radius: 3px; padding: 0 3px; }
+
+    .doc-ai-composer {
+      flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 10px 14px 14px;
+      border-top: 1px solid var(--zf-border-2); background: #fff;
+    }
+    .doc-ai-composer[hidden] { display: none !important; }
+    .doc-ai-composer input {
+      flex: 1; min-width: 0; border: 1px solid var(--zf-border-2); border-radius: 10px;
+      padding: 9px 12px; font-size: 13px; font-family: inherit; outline: 0;
+      background: var(--zf-surface-1); color: var(--zf-ink);
+    }
+    .doc-ai-composer input:focus { border-color: var(--zf-primary); background: #fff; }
+
+    /* 手动填写面板（复用原 zf-fill-grid / zf-field 样式） */
+    .doc-ai-manual { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 16px 20px; }
+    .doc-ai-manual[hidden] { display: none !important; }
+    .doc-ai-manual #doc-tpl-select { font-weight: 600; margin-bottom: 14px; }
+    .doc-ai-manual .zf-doc-ai { margin-top: 4px; }
+
+    /* 右侧预览画布 */
+    #doc-compose-view.doc-ai-live .zf-doc-preview { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+    .doc-ai-pvbar { flex: 0 0 auto; margin-bottom: 10px; padding: 0 2px; }
+    .doc-ai-pvtitle { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--zf-ink); }
+    .doc-ai-status {
+      font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 10px;
+      background: var(--zf-muted); color: var(--zf-ink-3);
+    }
+    .doc-ai-status.is-working { background: var(--zf-primary-light); color: var(--zf-primary-strong); }
+    .doc-ai-status.is-done, .doc-ai-status.is-saved { background: var(--zf-success-soft); color: var(--zf-success-ink); }
+    .doc-ai-status.is-dirty { background: var(--zf-warning-soft); color: var(--zf-warning-ink); }
+    .doc-ai-paperwrap {
+      flex: 1; min-height: 0; overflow-y: auto; background: var(--zf-paper);
+      border: 1px solid var(--zf-border); border-radius: var(--zf-radius-lg); padding: 20px 22px 30px;
+    }
+    .doc-ai-flash { animation: docAiFlash 1.6s ease; border-radius: 2px; }
+    @keyframes docAiFlash { 0% { background: #dbe9ff; box-shadow: 0 0 0 3px #dbe9ff; } 100% { background: transparent; box-shadow: none; } }
+
+    @media (max-width: 1100px) {
+      .zf-app--doc-ai { height: auto; min-height: 100vh; overflow: visible; }
+      .zf-content--doc-ai { display: block; }
+      #doc-desk { display: block; }
+      #doc-compose-view.doc-ai-live { display: grid; grid-template-columns: 1fr; height: auto; }
+      .doc-ai-chat { height: 560px; }
+      .doc-ai-paperwrap { overflow: visible; }
+    }
+    @media print {
+      .zf-app--doc-ai { height: auto !important; overflow: visible !important; }
+      .zf-content--doc-ai { display: block !important; padding: 0 !important; }
+      #doc-compose-view.doc-ai-live { display: block !important; height: auto !important; }
+      .doc-ai-chat, .zf-doc-preview__bar, #my-docs, .zf-sidebar, .zf-topbar, .zf-toast-wrap { display: none !important; }
+      .doc-ai-paperwrap { overflow: visible !important; border: 0 !important; background: #fff !important; padding: 0 !important; }
+    }
+  </style>
 </head>
 <body class="zf-theme-ink">
 
-<div class="zf-app">
+<div class="zf-app zf-app--doc-ai">
   <main class="zf-main">
     <header class="zf-topbar"></header>
 
-    <section class="zf-content zf-content--doc">
-      <div class="zf-desk" id="doc-desk">
-
-        <!-- 左列：模板库（常驻，选模板与填写互不遮挡） -->
-        <div class="zf-desk__tpl">
-          <div class="zf-card">
-            <div class="zf-card__head">
-              <div>
-                <h3 class="zf-card__title">文书模板库</h3>
-                <p class="zf-card__desc">选一个模板，填写关键信息，一键生成规范文书</p>
+    <section class="zf-content zf-content--doc zf-content--doc-ai">
+      <div id="doc-desk">
+        <!-- 起草视图：左对话/表单 + 右常驻公文预览 -->
+        <div class="zf-doc-live doc-ai-live" id="doc-compose-view">
+          <div class="doc-ai-chat">
+            <div class="doc-ai-top">
+              <div class="doc-ai-seg" role="tablist" aria-label="起草方式">
+                <button type="button" class="on" id="doc-ai-mode-ai" role="tab" aria-selected="true">AI 起草</button>
+                <button type="button" id="doc-ai-mode-manual" role="tab" aria-selected="false">手动填写</button>
               </div>
-            </div>
-            <div id="tpl-filter" class="zf-chips" role="group" aria-label="按分类筛选文书模板"></div>
-            <div id="template-grid" class="zf-grid zf-grid--cards"></div>
-          </div>
-        </div>
-
-        <!-- 右列：工作区（页签切换，各面板高度锁定在视口内） -->
-        <div class="zf-work">
-          <div class="zf-tabs" id="doc-tabs" role="tablist" aria-label="文书工作区">
-            <button type="button" class="zf-tabs__tab zf-tabs__tab--active" role="tab"
-                    id="zf-tab-fill" data-name="fill" aria-controls="fill-area"
-                    aria-selected="true" tabindex="0">
-              <i class="bi bi-pencil-square"></i>填写信息
-            </button>
-            <button type="button" class="zf-tabs__tab" role="tab"
-                    id="zf-tab-result" data-name="result" aria-controls="doc-result"
-                    aria-selected="false" tabindex="-1">
-              <i class="bi bi-file-earmark-text"></i>生成结果
-            </button>
-            <button type="button" class="zf-tabs__tab" role="tab"
-                    id="zf-tab-mydocs" data-name="mydocs" aria-controls="my-docs"
-                    aria-selected="false" tabindex="-1">
-              <i class="bi bi-folder2-open"></i>我的文书
-              <span class="zf-tabs__count" id="tab-docs-count" hidden></span>
-            </button>
-          </div>
-
-          <!-- 页签面板 1：填写信息 -->
-          <div class="zf-card" id="fill-area" role="tabpanel" aria-labelledby="zf-tab-fill" tabindex="-1">
-            <div class="zf-card__head">
-              <div>
-                <h3 class="zf-card__title" id="fill-title">填写信息</h3>
-                <p class="zf-card__desc" id="fill-desc">先从左侧选择一个文书模板</p>
-              </div>
-              <button class="zf-btn zf-btn--ghost zf-btn--sm" id="fill-back">
-                <i class="bi bi-arrow-left"></i>重选模板
-              </button>
-            </div>
-            <form id="doc-fill-form" novalidate></form>
-            <div class="zf-actions-end">
-              <button class="zf-btn zf-btn--primary" id="doc-generate">
-                <i class="bi bi-stars"></i>生成文书
-              </button>
-            </div>
-          </div>
-
-          <!-- 页签面板 2：生成结果 -->
-          <div class="zf-card" id="doc-result" role="tabpanel" aria-labelledby="zf-tab-result" tabindex="-1" hidden>
-            <div class="zf-card__head">
-              <div>
-                <h3 class="zf-card__title">生成结果</h3>
-                <p class="zf-card__desc" id="result-name"></p>
-              </div>
-              <div class="zf-btn-row">
-                <button class="zf-btn zf-btn--ghost zf-btn--sm" id="doc-copy">
-                  <i class="bi bi-clipboard"></i>复制全文
+              <div class="doc-ai-top-r">
+                <button type="button" class="doc-ai-ghost" id="doc-open-my" title="我的文书">
+                  <i class="bi bi-folder2-open"></i>我的文书<span class="zf-tabs__count" id="tab-docs-count" hidden></span>
                 </button>
-                <button class="zf-btn zf-btn--ghost zf-btn--sm" id="doc-save">
-                  <i class="bi bi-save"></i>保存到我的文书
+                <button type="button" class="doc-ai-ghost" id="doc-ai-new" hidden>
+                  <i class="bi bi-plus-lg"></i>新对话
                 </button>
               </div>
             </div>
-            <div id="result-body"></div>
+
+            <!-- AI 模式 -->
+            <div class="doc-ai-pane" id="doc-ai-panel-ai">
+              <div class="doc-ai-scroll" id="doc-ai-scroll">
+                <div class="doc-ai-empty" id="doc-ai-empty">
+                  <span class="doc-ai-empty__mark"><i class="bi bi-stars"></i></span>
+                  <h3>想写什么法律文书？</h3>
+                  <div class="doc-ai-hero">
+                    <textarea id="doc-ai-first-input" rows="2" placeholder="描述你的情况，例如：公司欠我 2 个月工资，想发一封催薪函"></textarea>
+                    <button type="button" class="doc-ai-send" id="doc-ai-first-send" title="发送" aria-label="发送"><i class="bi bi-arrow-up"></i></button>
+                  </div>
+                  <div class="doc-ai-chips" id="doc-ai-chips">
+                    <button type="button" data-ex="0">公司欠我 2 个月工资</button>
+                    <button type="button" data-ex="1">被公司无故辞退，想申请仲裁</button>
+                    <button type="button" data-ex="2">拖欠 3 个月工资，共 19500 元</button>
+                  </div>
+                </div>
+                <div class="doc-ai-flow" id="doc-ai-flow" hidden></div>
+              </div>
+              <div class="doc-ai-composer" id="doc-ai-composer" hidden>
+                <input id="doc-ai-follow-input" placeholder="继续补充或提出修改…">
+                <button type="button" class="doc-ai-send doc-ai-send--sm" id="doc-ai-follow-send" title="发送" aria-label="发送"><i class="bi bi-arrow-up"></i></button>
+              </div>
+            </div>
+
+            <!-- 手动填写模式 -->
+            <div class="doc-ai-manual" id="doc-ai-panel-manual" hidden>
+              <select class="zf-form-control" id="doc-tpl-select" aria-label="选择文书模板"></select>
+              <form id="doc-fill-form" novalidate></form>
+              <div class="zf-doc-ai">
+                <input type="checkbox" id="doc-ai-fill">
+                <label for="doc-ai-fill">AI 补全留空项</label>
+              </div>
+            </div>
           </div>
 
-          <!-- 页签面板 3：我的文书（锚点 #my-docs 供指标卡跳转定位） -->
-          <div class="zf-card" id="my-docs" role="tabpanel" aria-labelledby="zf-tab-mydocs" tabindex="-1" hidden>
-            <div class="zf-card__head">
-              <div>
-                <h3 class="zf-card__title">我的文书</h3>
-                <p class="zf-card__desc">查看、编辑或删除你生成的文书</p>
-              </div>
-              <button class="zf-btn zf-btn--ghost zf-btn--sm" id="doc-refresh">
-                <i class="bi bi-arrow-clockwise"></i>刷新
-              </button>
+          <!-- 右侧公文预览 -->
+          <div class="zf-doc-preview" id="doc-preview-card">
+            <div class="zf-doc-preview__bar doc-ai-pvbar">
+              <span class="doc-ai-pvtitle">预览 <span class="doc-ai-status" id="doc-ai-status">草稿</span></span>
+              <span class="zf-doc-preview__tools">
+                <button type="button" class="zf-linkbtn" id="doc-copy" title="复制当前预览全文"><i class="bi bi-clipboard"></i>复制</button>
+                <button type="button" class="zf-linkbtn" id="doc-export" title="导出 Word（需先保存）"><i class="bi bi-download"></i>导出 Word</button>
+                <button type="button" class="zf-linkbtn" id="doc-print" title="打印 / 存为 PDF"><i class="bi bi-printer"></i>打印</button>
+                <button type="button" class="zf-btn zf-btn--primary zf-btn--sm" id="doc-save"><i class="bi bi-check2"></i>保存文书</button>
+              </span>
             </div>
-            <div id="doc-list"></div>
-            <div id="doc-pager"></div>
+            <div class="doc-ai-paperwrap" id="doc-paper-wrap">
+              <div id="result-body"></div>
+            </div>
           </div>
         </div>
 
+        <!-- 我的文书（由「我的文书」切换显示；#my-docs 深链可达） -->
+        <div class="zf-card" id="my-docs" hidden>
+          <div class="zf-card__head">
+            <div>
+              <h3 class="zf-card__title">我的文书</h3>
+            </div>
+            <div class="zf-btn-row">
+              <button type="button" class="zf-btn zf-btn--ghost zf-btn--sm" id="doc-back-compose"><i class="bi bi-arrow-left"></i>返回起草</button>
+              <button type="button" class="zf-btn zf-btn--ghost zf-btn--sm" id="doc-refresh"><i class="bi bi-arrow-clockwise"></i>刷新</button>
+            </div>
+          </div>
+          <div id="doc-list"></div>
+          <div id="doc-pager"></div>
+        </div>
       </div>
     </section>
   </main>
@@ -129,273 +311,1078 @@
 
 <script src="../vendor/jquery/jquery.min.js"></script>
 <script src="../vendor/bootstrap/bootstrap.bundle.min.js"></script>
-<script src="../js/common.js?v=20261021e"></script>
+<script src="../js/common.js?v=20261228spj"></script>
 <script>
 /**
- * @file doc-drafting.html —— 法律文书起草
- * @description 模板卡片网格 → 按占位符动态生成填写表单 → 生成文书并支持复制/保存；下方管理我的文书（查看/编辑/删除）。
+ * @file doc-drafting.html —— 法律文书起草（AI 一句话起草 + 缺信息追问 + 手动填写）
+ * @description 左侧对话式起草 / 手动表单，右侧公文纸实时预览（本地渲染，不写库）；
+ *              点「保存文书」才入库（首次 POST，重复保存 PUT 更新同一条）。
  */
 (function ($, ZF) {
   'use strict';
 
-  /** 全部模板（含分类，用于前端筛选） */
+  /* ================= 状态 ================= */
   var allTemplates = [];
-  /** 当前选中的模板 */
   var currentTpl = null;
-  /** 当前生成文书的 id（生成即保存，便于「保存到我的文书」去重） */
   var currentDocId = null;
-  /** 我的文书当前页码 */
+  var tplLoadSeq = 0;
   var docPage = 1;
-  /** 右列页签实例（填写 / 生成结果 / 我的文书） */
-  var docTabs = null;
 
-  ZF.initPage({ active: 'doc', title: '法律文书起草', sub: '选模板、填信息，规范文书一键生成' })
-    .then(function () {
-      docTabs = ZF.tabs('#doc-tabs', {
-        value: 'fill',
-        onChange: function (name) {
-          // 切到「我的文书」且尚未加载过时补拉一次。
-          // 用 data 标记而不是探测 DOM —— 否则首次渲染失败会反复补拉。
-          if (name === 'mydocs' && !$('#doc-list').data('loaded')) {
-            loadDocList(1);
-          }
-        }
-      });
-      renderFillEmpty();
-      bindFillArea();
-      bindResult();
-      bindDocList();
-      // 等模板与文书列表都渲染完再定位锚点，避免模板网格撑高页面造成偏移
-      Promise.all([loadTemplates(), loadDocList(1)]).then(function () {
-        // 从首页指标卡跳 #my-docs 时，panel 默认是 hidden 的，先切到该页签再定位
-        if (docTabs && location.hash === '#my-docs') {
-          docTabs.select('mydocs');
-        }
-        ZF.handleHashAnchor();
-      });
-    });
+  var mode = 'ai';            // 'ai' | 'manual'
+  var started = false;        // AI 对话是否已开始
+  var generated = false;      // 是否已生成（信息齐全/主动补全后）
+  var askingKey = null;       // 当前追问的占位符
+  var aiAutoFill = false;     // 是否启用后端 AI 补全留空项
+  var formData = {};          // { 占位符名: 值 } —— AI 与手动共用同一份
+  var fieldSrc = {};          // 'ai' | 'manual' | 'autofill'
+  var flashKeys = [];
+  var flashTimer = null;
+  var activeReq = 0;          // 递增序号，丢弃过期的异步解析结果
+  var aiParseApiDown = false; // 后端 ai-parse 未实现时直接走本地解析
 
-  /** 填写区初始空态（还没选模板时） */
-  function renderFillEmpty() {
-    $('#doc-fill-form').html(
-      '<div class="zf-doc-empty">' +
-        '<span class="zf-doc-empty__icon"><i class="bi bi-file-earmark-text"></i></span>' +
-        '<div>还没有选择模板</div>' +
-        '<ul class="zf-steps">' +
-          '<li class="zf-steps__item"><i class="bi bi-1-circle"></i>在左侧模板库里挑一个模板</li>' +
-          '<li class="zf-steps__item"><i class="bi bi-2-circle"></i>按提示填写关键信息</li>' +
-          '<li class="zf-steps__item"><i class="bi bi-3-circle"></i>点「生成文书」即可得到规范文本</li>' +
-        '</ul>' +
-      '</div>');
-    $('#fill-title').text('填写信息');
-    $('#fill-desc').text('先从左侧选择一个文书模板');
-  }
-
-  /** 加载模板列表并按分类渲染筛选按钮 */
-  function loadTemplates() {
-    var $grid = $('#template-grid');
-    ZF.renderLoading($grid, '加载模板…');
-    return ZF.get('/doc-templates').then(function (list) {
-      allTemplates = list || [];
-      if (!allTemplates.length) {
-        ZF.renderEmpty($grid, '暂无可用的文书模板');
-        return;
-      }
-      renderFilter();
-      renderGrid(allTemplates);
-    }).catch(function () {
-      ZF.renderEmpty($grid, '模板加载失败');
-    });
-  }
-
-  /** 渲染分类筛选（.zf-chips 胶囊，与 AI 小法庭的案件类型选择保持同一套语言） */
-  function renderFilter() {
-    var cats = [];
-    allTemplates.forEach(function (t) {
-      if (t.category && cats.indexOf(t.category) < 0) { cats.push(t.category); }
-    });
-    var html = ['<button type="button" class="zf-tag zf-tag--active" data-cat="" aria-pressed="true">全部</button>'];
-    cats.forEach(function (c) {
-      html.push('<button type="button" class="zf-tag" data-cat="' + ZF.escape(c) + '" aria-pressed="false">' + ZF.escape(c) + '</button>');
-    });
-    var $f = $('#tpl-filter');
-    $f.html(html.join(''));
-
-    function pick(cat) {
-      $f.find('.zf-tag').removeClass('zf-tag--active').attr('aria-pressed', 'false');
-      $f.find('.zf-tag[data-cat="' + cat + '"]').addClass('zf-tag--active').attr('aria-pressed', 'true');
-      renderGrid(cat ? allTemplates.filter(function (t) { return t.category === cat; }) : allTemplates);
-    }
-
-    $f.off('click.zfcat').on('click.zfcat', '.zf-tag', function () {
-      pick($(this).attr('data-cat') || '');
-    });
-    // 方向键在分类间游走（Enter/Space 由 button 原生触发筛选）
-    $f.off('keydown.zfcat').on('keydown.zfcat', '.zf-tag', function (e) {
-      var $all = $f.find('.zf-tag');
-      var i = $all.index(this), n = -1;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { n = (i + 1) % $all.length; }
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { n = (i + $all.length - 1) % $all.length; }
-      else if (e.key === 'Home') { n = 0; }
-      else if (e.key === 'End') { n = $all.length - 1; }
-      else { return; }
-      e.preventDefault();
-      $all.eq(n).trigger('focus');
-    });
-  }
-
-  /**
-   * 渲染模板卡片网格。
-   * 整卡可点（role="button"），卡内不再放按钮 —— 否则键盘用户会在这里 Tab 停两次。
-   * @param {Array} list 模板数组
-   */
-  function renderGrid(list) {
-    var html = list.map(function (t) {
-      var n = (t.placeholders && t.placeholders.length) || 0;
-      var isOn = !!(currentTpl && currentTpl.id === t.id);
-      return '<div class="zf-tpl' + (isOn ? ' zf-tpl--active' : '') + '"' +
-        ' role="button" tabindex="0" data-id="' + t.id + '"' +
-        ' aria-labelledby="tpl-name-' + t.id + '">' +
-        '<span class="zf-tpl__cat">' + ZF.escape(t.category || '通用') + '</span>' +
-        '<h4 class="zf-tpl__name" id="tpl-name-' + t.id + '">' + ZF.escape(t.name) + '</h4>' +
-        '<p class="zf-tpl__desc">' + ZF.escape(t.description || '') + '</p>' +
-        (n ? '<div class="zf-tpl__meta"><i class="bi bi-list-check"></i>需填写 ' + n + ' 项</div>' : '') +
-        '<span class="zf-tpl__action"><i class="bi bi-pencil-square"></i>使用此模板</span>' +
-        '</div>';
-    }).join('');
-    $('#template-grid').html(html);
-  }
-
-  /**
-   * 字段类型关键词表。
-   * 【保守原则】拿不准一律当短文本 —— 绝不误判成 date 让用户填不进去。
-   * 特别注意「时间」「时间段」「起止」不能当 date：它们往往是
-   * 「2026年3月 - 5月」这类区间，原生日期控件反而填不了。
-   */
-  var FIELD_RULES = [
-    { type: 'idcard',   kw: ['身份证'] },
-    { type: 'phone',    kw: ['电话', '手机'] },
-    { type: 'money',    kw: ['金额'] },
-    { type: 'longtext', kw: ['请求', '理由', '经过', '事项', '原因', '目的'] },
-    { type: 'date',     kw: ['日期'] }
+  var EXAMPLES = [
+    '公司欠我2个月工资，我想发一封催薪函。',
+    '我叫张三，在星辰科技干了2年，月薪8000，被公司无故辞退，想申请仲裁。',
+    '我叫李明，在远航贸易有限公司上班，月薪6500，拖欠了3个月工资共19500元，电话13800138000，帮我写一份工资催讨函。'
   ];
 
-  /** 按占位符名称推断字段类型 */
-  function inferFieldType(name) {
+  /* ================= 字段元数据 ================= */
+  /* cat：语义类别，用于把一句话里抽到的值映射到任意模板的占位符；ask/opts：追问话术与快捷选项 */
+  var FIELD_META = {
+    '标题': { cat: 'title', ask: '文书标题是什么？', optional: true },
+    '你的姓名': { cat: 'name', ask: '你的姓名是？', opts: ['张三', '李明'] },
+    '申请人': { cat: 'name', ask: '申请人（你）的姓名是？', opts: ['张三', '李明'] },
+    '申请人签名': { cat: 'name', ask: '落款签名写谁的名字？', opts: ['张三', '李明'] },
+    '姓名': { cat: 'name', ask: '你的姓名是？', opts: ['张三', '李明'] },
+    '通知人': { cat: 'name', ask: '你的姓名是？', opts: ['张三', '李明'] },
+    '催告人': { cat: 'name', ask: '你的姓名是？', opts: ['张三', '李明'] },
+    '公司名称': { cat: 'company', ask: '公司全称是什么？', opts: ['星辰科技有限公司', 'XX科技有限公司'] },
+    '被申请人': { cat: 'company', ask: '被申请人（公司全称）是什么？', opts: ['星辰科技有限公司', 'XX科技有限公司'] },
+    '单位名称': { cat: 'company', ask: '单位全称是什么？', opts: ['星辰科技有限公司', 'XX科技有限公司'] },
+    '用人单位': { cat: 'company', ask: '用人单位全称是什么？', opts: ['星辰科技有限公司', 'XX科技有限公司'] },
+    '欠薪金额': { cat: 'amount', ask: '一共欠了多少工资？', opts: ['12000 元', '18000 元'] },
+    '拖欠金额': { cat: 'amount', ask: '一共拖欠了多少钱？', opts: ['12000 元', '18000 元'] },
+    '涉及金额': { cat: 'amount', ask: '涉及金额是多少？', opts: ['12000 元', '18000 元'] },
+    '金额': { cat: 'amount', ask: '涉及金额是多少？', opts: ['12000 元', '18000 元'] },
+    '欠薪月数': { cat: 'months', ask: '拖欠了几个月工资？', opts: ['2 个月', '3 个月'] },
+    '拖欠月数': { cat: 'months', ask: '拖欠了几个月工资？', opts: ['2 个月', '3 个月'] },
+    '月薪': { cat: 'salary', ask: '月工资是多少？', opts: ['6000', '8000'], optional: true },
+    '月工资': { cat: 'salary', ask: '月工资是多少？', opts: ['6000', '8000'] },
+    '工作月数': { cat: 'workMonths', ask: '在公司工作了多久？', opts: ['12 个月', '24 个月'] },
+    '工作时长': { cat: 'workMonths', ask: '在公司工作了多久？', opts: ['12 个月', '24 个月'] },
+    '入职时间': { cat: 'workStart', ask: '什么时候入职的？', ph: '如 2024 年 3 月' },
+    '联系电话': { cat: 'phone', ask: '联系电话是多少？', optional: true },
+    '电话': { cat: 'phone', ask: '联系电话是多少？' },
+    '手机号': { cat: 'phone', ask: '手机号是多少？' },
+    '解除事由': { cat: 'reason', ask: '公司存在哪种情况？', opts: ['未及时足额支付劳动报酬（拖欠工资）', '未依法缴纳社会保险费', '无故辞退本人'] },
+    '解除原因': { cat: 'reason', ask: '解除原因是什么？', opts: ['公司拖欠工资', '公司未缴社保'] },
+    '离职原因': { cat: 'reason', ask: '离职原因是什么？', opts: ['个人原因', '公司拖欠工资', '公司未缴社保'] },
+    '争议事由': { cat: 'reason', ask: '因为什么产生争议？', opts: ['无故辞退本人', '拖欠工资', '未依法缴纳社会保险费'], optional: true },
+    '性别': { cat: 'gender', ask: '性别是？', opts: ['男', '女'] },
+    '身份证号': { cat: 'idcard', ask: '身份证号是多少？', ph: '18 位身份证号' },
+    '住址': { cat: 'address', ask: '住址是？', optional: true },
+    '地址': { cat: 'address', ask: '地址是？', optional: true },
+    '请求事项': { cat: 'claim', ask: '你的请求事项是什么？', ph: '可留空由 AI 补全' },
+    '仲裁请求': { cat: 'claim', ask: '你的仲裁请求是什么？', ph: '可留空由 AI 补全' },
+    '事实与理由': { cat: 'fact', ask: '事情的经过是怎样的？', ph: '简要描述主要事实' },
+    '事实经过': { cat: 'fact', ask: '事情的经过是怎样的？', ph: '简要描述主要事实' },
+    '主要内容': { cat: 'fact', ask: '事情的经过是怎样的？' },
+    '受理机构': { cat: 'org', ask: '向哪个机构提交？', opts: ['XX劳动人事争议仲裁委员会'] },
+    '此致': { cat: 'org', ask: '此致单位是？', opts: ['XX劳动人事争议仲裁委员会'], optional: true },
+    '催告期限': { cat: 'deadline', ask: '希望公司几天内支付？', opts: ['5 个工作日', '10 个工作日'], optional: true, def: '5 个工作日' },
+    '送达日期': { cat: 'date', ask: '落款日期是？', optional: true },
+    '日期': { cat: 'date', ask: '落款日期是？', optional: true },
+    '申请日期': { cat: 'date', ask: '落款日期是？', optional: true }
+  };
+
+  var FIELD_RULES = [
+    { type: 'idcard', kw: ['身份证'] },
+    { type: 'phone', kw: ['电话', '手机'] },
+    { type: 'money', kw: ['金额'] },
+    { type: 'longtext', kw: ['请求', '理由', '经过', '事项', '原因', '目的'] },
+    { type: 'date', kw: ['日期'] }
+  ];
+
+  /* ================= 工具函数 ================= */
+  function valOf(key) {
+    var v = formData[key];
+    return v === undefined || v === null ? '' : $.trim(String(v));
+  }
+
+  function metaOf(key) {
+    var k = String(key || '').replace(/（.*?）/g, '').replace(/\s+/g, '');
+    if (FIELD_META[k]) { return FIELD_META[k]; }
+    var best = null, bestLen = 0;
+    Object.keys(FIELD_META).forEach(function (mk) {
+      if (k.indexOf(mk) >= 0 && mk.length > bestLen) { best = FIELD_META[mk]; bestLen = mk.length; }
+    });
+    return best || {};
+  }
+
+  function isOptional(name) {
+    var m = metaOf(name);
+    if (m.optional === true) { return true; }
+    if (m.optional === false) { return false; }
+    return /住址|备注|补充|其他|说明/.test(String(name || ''));
+  }
+
+  function fieldType(name) {
+    var m = metaOf(name);
+    if (m.cat === 'idcard') { return 'idcard'; }
+    if (m.cat === 'phone') { return 'phone'; }
+    if (m.cat === 'amount' || m.cat === 'salary') { return 'money'; }
+    if (m.cat === 'months' || m.cat === 'workMonths') { return 'number'; }
+    if (m.cat === 'claim' || m.cat === 'fact') { return 'longtext'; }
     var n = String(name || '');
     for (var i = 0; i < FIELD_RULES.length; i++) {
-      var rule = FIELD_RULES[i];
-      for (var j = 0; j < rule.kw.length; j++) {
-        if (n.indexOf(rule.kw[j]) >= 0) { return rule.type; }
+      for (var j = 0; j < FIELD_RULES[i].kw.length; j++) {
+        if (n.indexOf(FIELD_RULES[i].kw[j]) >= 0) { return FIELD_RULES[i].type; }
       }
     }
     return 'text';
   }
 
-  /** 类型化的填写提示 */
   function hintOf(name, type) {
     if (type === 'idcard') { return '请填写 18 位身份证号'; }
-    if (type === 'phone')  { return '请填写 11 位手机号'; }
-    if (type === 'money')  { return '金额，如 8000'; }
-    if (type === 'date')   { return '如 2026-01-15'; }
+    if (type === 'phone') { return '请填写 11 位手机号'; }
+    if (type === 'money') { return '金额，如 8000'; }
+    if (type === 'number') { return '请填写数字'; }
+    if (type === 'date') { return '如 2026-01-15'; }
     return '请填写' + name;
   }
 
-  /** 绑定模板选择与「重选模板」交互 */
-  function bindFillArea() {
-    var $grid = $('#template-grid');
+  function placeholders() {
+    return (currentTpl && currentTpl.placeholders) || [];
+  }
 
-    function useTpl(id) {
-      // 点的就是当前模板：回到填写页签，且不动已填内容
-      if (currentTpl && String(currentTpl.id) === String(id)) {
-        if (docTabs) { docTabs.select('fill'); }
-        return;
-      }
-      var $card = $grid.find('.zf-tpl[data-id="' + id + '"]');
-      if ($card.data('loading')) { return; }
-      $card.data('loading', true).attr('aria-busy', 'true');
+  function hasField(key) {
+    return placeholders().indexOf(key) >= 0;
+  }
 
-      ZF.get('/doc-templates/' + id).then(function (tpl) {
-        currentTpl = tpl;
-        renderFillForm(tpl);
-        $grid.find('.zf-tpl').removeClass('zf-tpl--active');
-        $card.addClass('zf-tpl--active');
-        if (docTabs) { docTabs.select('fill'); }
-      }).catch(function () {
-        /* ZF.request 失败时已自动 toast，这里只需复位状态 */
-      }).then(function () {
-        $card.removeData('loading').removeAttr('aria-busy');
-      });
+  function keyByCat(cat) {
+    var keys = placeholders();
+    for (var i = 0; i < keys.length; i++) {
+      if (metaOf(keys[i]).cat === cat) { return keys[i]; }
     }
+    return null;
+  }
 
-    $grid.off('click.zfuse').on('click.zfuse', '.zf-tpl', function () {
-      useTpl($(this).attr('data-id'));
+  function missingRequired() {
+    return placeholders().filter(function (k) {
+      return !isOptional(k) && !valOf(k);
     });
-    // 整卡是 role=button，需要自己处理 Enter/Space
-    $grid.off('keydown.zfuse').on('keydown.zfuse', '.zf-tpl', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        useTpl($(this).attr('data-id'));
+  }
+
+  function cnNum(s) {
+    var m = { '零': 0, '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+    if (/^\d+$/.test(s)) { return Number(s); }
+    if (s.indexOf('十') >= 0) {
+      var parts = s.split('十');
+      return (parts[0] ? (m[parts[0]] || 1) : 1) * 10 + (parts[1] && m[parts[1]] ? m[parts[1]] : 0);
+    }
+    return m[s] || 0;
+  }
+
+  function setField(key, val, src) {
+    formData[key] = val;
+    fieldSrc[key] = src || 'manual';
+    flashKeys = [key];
+  }
+
+  function normalizeValue(key, raw) {
+    var v = $.trim(String(raw || ''));
+    var cat = metaOf(key).cat;
+    if (cat === 'amount' || cat === 'salary' || cat === 'months') {
+      var m = v.match(/\d+(?:\.\d+)?/);
+      if (m) { v = m[0]; }
+    }
+    return v;
+  }
+
+  /* ================= 模板加载与切换 ================= */
+  function loadTemplates() {
+    var $sel = $('#doc-tpl-select');
+    $sel.prop('disabled', true).html('<option value="">加载中…</option>');
+    return ZF.get('/doc-templates').then(function (list) {
+      allTemplates = list || [];
+      if (!allTemplates.length) {
+        $sel.html('<option value="">暂无模板</option>');
+        $('#doc-fill-form').html('<div class="zf-empty">暂无可用的文书模板</div>');
+        renderLivePreview();
+        return null;
       }
-    });
-
-    // 「重选模板」：模板库一直在左列，这里只需把焦点送回当前卡片
-    $('#fill-back').on('click', function () {
-      var $card = $grid.find('.zf-tpl--active');
-      if ($card.length) { $card[0].focus(); } else { $('#tpl-filter .zf-tag').first().focus(); }
-      ZF.toast('请在左侧重新选择模板', 'info', 1600);
+      $sel.html(allTemplates.map(function (t) {
+        return '<option value="' + t.id + '">' + ZF.escape(t.name) + '</option>';
+      }).join('')).prop('disabled', false);
+      return useTpl(allTemplates[0].id, { resetChat: true });
+    }).catch(function () {
+      $sel.html('<option value="">模板加载失败</option>');
     });
   }
 
   /**
-   * 根据占位符数组动态生成填写表单。
-   * 短字段两列、长字段整行；input 补上 name 属性，才能复用 ZF.validate。
-   * @param {Object} tpl 模板详情（含 name / placeholders[]）
+   * 拉取模板详情并应用。
+   * @param {number|string} id 模板 id
+   * @param {Object} [opts] { resetForm: 是否清空已填字段（默认 true）, resetChat: 是否重置 AI 对话（默认 false） }
    */
-  function renderFillForm(tpl) {
-    var phs = tpl.placeholders || [];
-    $('#fill-title').text(tpl.name || '填写信息');
-    $('#fill-desc').text(phs.length ? '共 ' + phs.length + ' 项，带 * 为必填' : '');
+  function useTpl(id, opts) {
+    opts = opts || {};
+    if (!id) { return Promise.resolve(null); }
+    var seq = ++tplLoadSeq;
+    $('#doc-tpl-select').val(String(id));
+    return ZF.get('/doc-templates/' + id).then(function (tpl) {
+      if (seq !== tplLoadSeq || !tpl) { return null; }
+      currentTpl = tpl;
+      if (opts.resetForm !== false) { resetFormState(); }
+      if (opts.resetChat === true) { resetAiState(); }
+      renderManualForm();
+      renderLivePreview();
+      syncChatChrome();
+      setStatus();
+      return tpl;
+    }).catch(function () { return null; });
+  }
 
-    if (!phs.length) {
-      $('#doc-fill-form').html('<div class="zf-empty">该模板无需填写信息，可直接点「生成文书」</div>');
+  function resetFormState() {
+    formData = {};
+    fieldSrc = {};
+    flashKeys = [];
+    currentDocId = null;
+    generated = false;
+    askingKey = null;
+    placeholders().forEach(function (k) {
+      var m = metaOf(k);
+      if (m.def) { formData[k] = m.def; fieldSrc[k] = 'default'; }
+    });
+  }
+
+  function resetAiState() {
+    activeReq++;
+    started = false;
+    aiAutoFill = false;
+    $('#doc-ai-fill').prop('checked', false);
+    $('#doc-ai-flow').empty();
+    $('#doc-ai-first-input').val('');
+    $('#doc-ai-follow-input').val('');
+    syncChatChrome();
+  }
+
+  /** 手动下拉切换模板：清空表单与对话 */
+  function pickTemplate(id) {
+    if (!id) { return; }
+    useTpl(id, { resetChat: true });
+  }
+
+  /** AI 卡片里换模板：保留同名占位符的值 */
+  function switchTemplateKeepFields(id) {
+    if (!id || !currentTpl || String(id) === String(currentTpl.id)) { return; }
+    var keepData = formData;
+    var keepSrc = fieldSrc;
+    useTpl(id, { resetForm: false, resetChat: false }).then(function (tpl) {
+      if (!tpl) { return; }
+      var next = {};
+      var nextSrc = {};
+      placeholders().forEach(function (k) {
+        if (keepData[k] !== undefined && String(keepData[k]).trim() !== '') {
+          next[k] = keepData[k];
+          nextSrc[k] = keepSrc[k] || 'manual';
+        }
+      });
+      formData = next;
+      fieldSrc = nextSrc;
+      generated = false;
+      askingKey = null;
+      renderManualForm();
+      renderLivePreview();
+      refreshLastAiCard();
+      bindSlotClicks();
+      setStatus();
+      maybeAutoGenerate();
+    });
+  }
+
+  function autoSelectTemplateByKey(key) {
+    if (!key || !allTemplates.length) { return; }
+    var matched = null;
+    for (var i = 0; i < allTemplates.length; i++) {
+      var t = allTemplates[i];
+      if (String(t.id) === String(key) || String(t.code || '') === String(key) ||
+          (t.name || '').indexOf(key) >= 0) {
+        matched = t;
+        break;
+      }
+    }
+    if (!matched) { return; }
+    switchMode('manual');
+    pickTemplate(matched.id);
+  }
+
+  /* ================= 公文预览（本地渲染 contentTemplate） ================= */
+  function todoHtml(name) {
+    if ($('#doc-ai-fill').prop('checked')) {
+      return '<span class="zf-doc-todo zf-doc-todo--ai">（AI 将补全：' + ZF.escape(name) + '）</span>';
+    }
+    return '<span class="zf-doc-todo">（此处待补充：' + ZF.escape(name) + '）</span>';
+  }
+
+  function renderLivePreview() {
+    if (!currentTpl || !currentTpl.contentTemplate) {
+      $('#result-body').html('<div class="zf-doc zf-doc--sheet">' +
+        '<p style="text-align:center;color:var(--zf-ink-3);margin:40px 0">请先选择文书模板，这里会实时显示公文纸预览</p></div>');
+      return;
+    }
+    var flash = {};
+    flashKeys.forEach(function (k) { flash[k] = true; });
+    var slots = [];
+    var templated = String(currentTpl.contentTemplate).replace(/\$\{([^}]+)\}/g, function (m, key) {
+      var k = $.trim(key);
+      var idx = slots.length;
+      var v = valOf(k);
+      if (v !== '') {
+        slots.push('<span class="zf-preview-val' + (flash[k] ? ' doc-ai-flash' : '') + '">' + ZF.escape(v) + '</span>');
+      } else {
+        slots.push(todoHtml(k));
+      }
+      return '\u0001' + idx + '\u0002';
+    });
+    var html = ZF.escape(templated).replace(/\u0001(\d+)\u0002/g, function (m, i) { return slots[parseInt(i, 10)]; });
+    var lines = html.split('\n');
+    var ti = 0;
+    while (ti < lines.length && $.trim(lines[ti]) === '') { ti++; }
+    var titleHtml = '';
+    if (ti < lines.length) {
+      titleHtml = lines[ti];
+      lines.splice(0, ti + 1);
+    } else {
+      lines = [];
+    }
+    var bodyHtml = lines.join('<br>').replace(/^(<br>)+/, '');
+    $('#result-body').html('<div class="zf-doc zf-doc--sheet">' +
+      (titleHtml ? '<h2 class="zf-doc__title">' + titleHtml + '</h2>' : '') +
+      '<div class="zf-doc__body">' + bodyHtml + '</div></div>');
+    if (flashTimer) { clearTimeout(flashTimer); }
+    flashTimer = setTimeout(function () { flashKeys = []; }, 1600);
+  }
+
+  function setStatus(force) {
+    var s = force;
+    if (!s) {
+      if (currentDocId) { s = 'saved'; }
+      else if (generated) { s = 'done'; }
+      else { s = 'draft'; }
+    }
+    var $p = $('#doc-ai-status');
+    $p.removeClass('is-working is-done is-saved is-dirty');
+    if (s === 'working' || s === 'done' || s === 'saved' || s === 'dirty') {
+      $p.addClass('is-' + s);
+    }
+    $p.text({ working: '起草中', done: '已生成', saved: '已保存', dirty: '有修改', draft: '草稿' }[s] || '草稿');
+  }
+
+  function touchDirty() {
+    if (currentDocId) { setStatus('dirty'); } else { setStatus(); }
+  }
+
+  /* ================= AI 解析（后端优先，失败降级本地规则） ================= */
+  function detectTemplate(text) {
+    var t = String(text || '');
+    var rules = [
+      { re: /仲裁|赔偿金|裁决|被辞退|开除|劝退/, kw: ['仲裁'] },
+      { re: /工伤/, kw: ['工伤'] },
+      { re: /加班/, kw: ['加班'] },
+      { re: /二倍工资|未签|没签/, kw: ['二倍工资'] },
+      { re: /社保|补缴|五险/, kw: ['社保'] },
+      { re: /竞业/, kw: ['竞业'] },
+      { re: /借条|收条|欠条/, kw: ['借条'] },
+      { re: /被迫|解除劳动|解除合同|不干了|提被迫/, kw: ['解除'] },
+      { re: /辞职|离职/, kw: ['辞职'] },
+      { re: /催讨|催薪|催款|催一下|要工资|发函/, kw: ['催讨', '催告', '催薪'] }
+    ];
+    for (var i = 0; i < rules.length; i++) {
+      if (!rules[i].re.test(t)) { continue; }
+      for (var j = 0; j < allTemplates.length; j++) {
+        var name = allTemplates[j].name || '';
+        var code = allTemplates[j].code || '';
+        for (var k = 0; k < rules[i].kw.length; k++) {
+          if (name.indexOf(rules[i].kw[k]) >= 0 || code.indexOf(rules[i].kw[k]) >= 0) {
+            return allTemplates[j];
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function resolveTemplate(parsed) {
+    var t = null;
+    if (parsed && parsed.templateId) {
+      t = allTemplates.filter(function (x) { return String(x.id) === String(parsed.templateId); })[0];
+    }
+    if (!t && parsed && parsed.templateCode) {
+      t = allTemplates.filter(function (x) { return String(x.code || '') === String(parsed.templateCode); })[0];
+    }
+    if (!t && parsed && parsed.templateName) {
+      t = allTemplates.filter(function (x) { return (x.name || '').indexOf(parsed.templateName) >= 0; })[0];
+    }
+    return t || null;
+  }
+
+  function localParse(text) {
+    var t = String(text || '');
+    var cats = {};
+    var nm = t.match(/我叫([\u4e00-\u9fa5]{2,4})(?=[，,。；;\s]|在|$)/) || t.match(/我是([\u4e00-\u9fa5]{2,4})(?=[，,。；;\s]|在|$)/) || t.match(/申请人[：:\s]*([\u4e00-\u9fa5]{2,4})/);
+    if (nm) { cats.name = nm[1]; }
+
+    var co = t.match(/([\u4e00-\u9fa5]{2,14}(?:科技有限公司|有限责任公司|有限公司|集团|工厂|厂))/);
+    var coShort = t.match(/在([\u4e00-\u9fa5]{2,8}?)(?:干了|工作|上班|入职)/);
+    if (co) { cats.company = co[1].replace(/^(?:在|于|来自|入职|就职于)+/, ''); }
+    else if (coShort && !/^(公司|单位)$/.test(coShort[1])) { cats.company = coShort[1].replace(/^(?:在|于)+/, ''); }
+
+    var sal = t.match(/月薪\s*([0-9]+(?:\.[0-9]+)?)\s*(?:元|块)?/) || t.match(/月工资\s*([0-9]+(?:\.[0-9]+)?)\s*(?:元|块)?/) || t.match(/工资(?:是|为)?\s*([0-9]{3,5})\s*(?:元|块)/);
+    if (sal) { cats.salary = sal[1]; }
+
+    var mons = t.match(/([一二两三四五六七八九十\d]+)\s*个?月(?:工资|没发|欠薪|未发|拖欠)/) || t.match(/拖欠(?:了|我)?\s*([一二两三四五六七八九十\d]+)\s*个?月/) || t.match(/欠(?:了|我)?\s*([一二两三四五六七八九十\d]+)\s*个?月/);
+    if (mons) { cats.months = String(cnNum(mons[1])); }
+
+    var tot = t.match(/(?:共|合计|一共|共计|总共)\s*([0-9]+(?:\.[0-9]+)?)\s*(万)?\s*(?:元|块)/) || t.match(/拖欠(?:了|我)?(?:工资)?\s*([0-9]{4,6})\s*元/);
+    if (tot) { cats.amount = String(Number(tot[1]) * (tot[2] ? 10000 : 1)); }
+
+    var ym = t.match(/([一二两三四五六七八九十\d]+)\s*年半/);
+    var yr = t.match(/(?:干了|工作|入职|上了)\s*([一二两三四五六七八九十\d]+)\s*年(?!半)/);
+    var moOnly = t.match(/工作\s*(\d+)\s*个月/);
+    if (ym) { cats.workMonths = (cnNum(ym[1]) * 12 + 6) + ' 个月'; }
+    else if (yr) { cats.workMonths = (cnNum(yr[1]) * 12) + ' 个月'; }
+    else if (moOnly) { cats.workMonths = moOnly[1] + ' 个月'; }
+
+    var ph = t.match(/1[3-9]\d{9}/);
+    if (ph) { cats.phone = ph[0]; }
+
+    if (/无故辞退|被辞退|开除|劝退/.test(t)) { cats.reason = '无故辞退本人'; }
+    else if (/社保|五险/.test(t)) { cats.reason = '未依法缴纳社会保险费'; }
+    else if (/欠薪|拖欠|没发工资|不发工资/.test(t)) { cats.reason = '未及时足额支付劳动报酬（拖欠工资）'; }
+
+    if (!cats.amount && cats.salary && cats.months) {
+      cats.amount = String(Number(cats.salary) * Number(cats.months));
+    }
+    var detected = detectTemplate(t);
+    return {
+      templateId: detected ? detected.id : null,
+      templateName: detected ? detected.name : null,
+      fields: {},
+      draft: {},
+      _cats: cats,
+      _local: true
+    };
+  }
+
+  /**
+   * 调用后端 AI 解析接口；未实现/失败时自动降级为本地规则解析。
+   * 约定：POST /api/doc-records/ai-parse { text, templateId, known } →
+   *      { templateId?, templateName?, templateCode?, fields?: {占位符名:值}, draft?: {占位符名:值} }
+   */
+  function aiParse(text) {
+    if (aiParseApiDown) {
+      return Promise.resolve(localParse(text));
+    }
+    var payload = {
+      text: text,
+      templateId: currentTpl ? currentTpl.id : null,
+      known: $.extend({}, formData)
+    };
+    return ZF.post('/doc-records/ai-parse', payload, { silent: true }).then(function (res) {
+      if (!res || typeof res !== 'object') { throw new Error('bad'); }
+      var out = {
+        templateId: res.templateId || null,
+        templateName: res.templateName || null,
+        templateCode: res.templateCode || null,
+        fields: res.fields || res.extractedFields || {},
+        draft: res.draft || {},
+        _cats: res.cats || {}
+      };
+      // 把后端返回的占位符字段反推为语义 cats，供本地草拟与追问使用
+      Object.keys(out.fields).forEach(function (k) {
+        var cat = metaOf(k).cat;
+        if (cat && out._cats[cat] === undefined) { out._cats[cat] = out.fields[k]; }
+      });
+      return out;
+    }).catch(function () {
+      aiParseApiDown = true;
+      return localParse(text);
+    });
+  }
+
+  function catsFromForm() {
+    var cats = {};
+    placeholders().forEach(function (k) {
+      var cat = metaOf(k).cat;
+      var v = valOf(k);
+      if (cat && v) { cats[cat] = v; }
+    });
+    return cats;
+  }
+
+  function autoClaimText(cats) {
+    var sal = Number(String(cats.salary || '').replace(/[^\d.]/g, '')) || 0;
+    var reason = String(cats.reason || '');
+    if (currentTpl && (currentTpl.name || '').indexOf('仲裁') >= 0) {
+      var isDismiss = !reason || /辞退|开除|劝退|解除/.test(reason);
+      if (isDismiss) {
+        var wm = Number(String(cats.workMonths || '').replace(/[^\d]/g, '')) || 12;
+        var n = wm / 12;
+        var money = sal ? Math.round(sal * (Number.isInteger(n) ? n : Math.round(n)) * 2) : 0;
+        return money
+          ? '1. 请求裁决被申请人向申请人支付违法解除劳动合同赔偿金人民币 ' + money + ' 元（2N 标准）；\n2. 请求裁决被申请人依法为申请人出具解除劳动合同证明。'
+          : '请求裁决被申请人依法支付违法解除劳动合同赔偿金（具体金额待补充核算）。';
+      }
+      var months = Number(String(cats.months || '').replace(/[^\d]/g, '')) || 0;
+      var amt = cats.amount || (sal && months ? sal * months : '');
+      return '1. 请求裁决被申请人向申请人支付拖欠的劳动报酬人民币 ' + (amt || '（金额待补充）') + ' 元；\n2. 请求裁决被申请人依法为申请人出具解除劳动合同证明。';
+    }
+    return '请求相对方支付拖欠款项人民币 ' + (cats.amount || '（金额待补充）') + ' 元。';
+  }
+
+  function autoFactText(cats) {
+    var parts = [];
+    if (cats.company) { parts.push('申请人原系' + cats.company + '员工'); }
+    if (cats.workMonths) { parts.push('在该公司连续工作约 ' + cats.workMonths); }
+    if (cats.salary) { parts.push('月工资标准为 ' + cats.salary + ' 元'); }
+    if (parts.length < 1) { return ''; }
+    var reason = cats.reason || '公司存在拖欠工资等侵害劳动者合法权益的行为';
+    parts.push('后因' + String(reason).replace(/（.*?）/g, '') + '，双方产生劳动争议');
+    return parts.join('，') + '。申请人多次与公司沟通协商未果，为维护自身合法权益，特依法向贵委申请仲裁。';
+  }
+
+  /** 把解析结果写进 formData（只写当前模板真实存在的占位符） */
+  function applyParsedFields(parsed, preserveKey) {
+    if (!currentTpl) { return; }
+    var phs = placeholders();
+    var filled = [];
+    function put(k, v, src) {
+      if (k === preserveKey || phs.indexOf(k) < 0) { return; }
+      if (v === undefined || v === null || $.trim(String(v)) === '') { return; }
+      formData[k] = $.trim(String(v));
+      fieldSrc[k] = src || 'ai';
+      if (filled.indexOf(k) < 0) { filled.push(k); }
+    }
+    var fields = parsed.fields || {};
+    Object.keys(fields).forEach(function (k) { put(k, fields[k], 'ai'); });
+
+    var cats = parsed._cats || {};
+    phs.forEach(function (k) {
+      var cat = metaOf(k).cat;
+      if (!cat) { return; }
+      if (cats[cat] === undefined && fields[k] !== undefined) { cats[cat] = fields[k]; }
+      if (cats[cat] !== undefined && !valOf(k)) { put(k, cats[cat], 'ai'); }
+    });
+
+    var draft = parsed.draft || {};
+    Object.keys(draft).forEach(function (k) {
+      if (hasField(k) && !valOf(k)) { put(k, draft[k], 'ai'); }
+    });
+
+    // 仲裁类模板：请求事项 / 事实与理由 留空时由本地按已知信息草拟
+    if ((currentTpl.name || '').indexOf('仲裁') >= 0) {
+      var claimKey = keyByCat('claim');
+      var factKey = keyByCat('fact');
+      if (claimKey && !valOf(claimKey)) {
+        var c = autoClaimText(cats);
+        if (c) { put(claimKey, c, 'ai'); }
+      }
+      if (factKey && !valOf(factKey)) {
+        var f = autoFactText(cats);
+        if (f) { put(factKey, f, 'ai'); }
+      }
+    }
+
+    phs.forEach(function (k) {
+      var m = metaOf(k);
+      if (m.def && !valOf(k)) { formData[k] = m.def; fieldSrc[k] = 'default'; }
+    });
+
+    flashKeys = filled;
+    generated = false;
+    renderLivePreview();
+  }
+
+  function fillDraftFields() {
+    var cats = catsFromForm();
+    if ((currentTpl.name || '').indexOf('仲裁') >= 0) {
+      var claimKey = keyByCat('claim');
+      var factKey = keyByCat('fact');
+      if (claimKey && !valOf(claimKey)) {
+        var c = autoClaimText(cats);
+        if (c) { formData[claimKey] = c; fieldSrc[claimKey] = 'autofill'; }
+      }
+      if (factKey && !valOf(factKey)) {
+        var f = autoFactText(cats);
+        if (f) { formData[factKey] = f; fieldSrc[factKey] = 'autofill'; }
+      }
+    }
+  }
+
+  /* ================= 对话渲染 ================= */
+  function scrollChat() {
+    var el = document.getElementById('doc-ai-scroll');
+    if (el) { el.scrollTop = el.scrollHeight; }
+  }
+
+  function scrollToAskCard() {
+    var sc = document.getElementById('doc-ai-scroll');
+    if (!sc) { return; }
+    var msgs = sc.querySelectorAll('#doc-ai-flow .doc-ai-msg:not(.doc-ai-msg--typing)');
+    var card = msgs.length ? msgs[msgs.length - 1] : null;
+    if (!card) { scrollChat(); return; }
+    var top = card.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 10;
+    sc.scrollTop = Math.max(0, top);
+  }
+
+  function pushUserBubble(text) {
+    var $d = $('<div class="doc-ai-user"></div>').text(text);
+    $('#doc-ai-flow').append($d);
+    scrollChat();
+  }
+
+  function appendAiMessage(innerHtml, compact) {
+    var $d = $('<div class="doc-ai-msg"><span class="doc-ai-ava"><i class="bi bi-stars"></i></span><div class="doc-ai-body"></div></div>');
+    $d.find('.doc-ai-body').html(innerHtml);
+    if (compact) { $d.attr('data-compact', '1'); }
+    $('#doc-ai-flow').append($d);
+    scrollChat();
+    return $d;
+  }
+
+  function appendTyping() {
+    var $d = $('<div class="doc-ai-msg doc-ai-msg--typing"><span class="doc-ai-ava"><i class="bi bi-stars"></i></span><div class="doc-ai-body"><div class="doc-ai-typing"><i></i><i></i><i></i></div></div></div>');
+    $('#doc-ai-flow').append($d);
+    scrollChat();
+    return $d;
+  }
+
+  function freezeOldAsks() {
+    var msgs = document.querySelectorAll('#doc-ai-flow .doc-ai-msg:not(.doc-ai-msg--typing)');
+    Array.prototype.forEach.call(msgs, function (msg, i) {
+      if (i === msgs.length - 1) { return; }
+      msg.querySelectorAll('.doc-ai-ask').forEach(function (box) {
+        var q = box.querySelector('.doc-ai-ask__q');
+        var p = document.createElement('p');
+        p.className = 'doc-ai-text doc-ai-text--history';
+        p.textContent = q ? q.textContent : '';
+        box.parentNode.replaceChild(p, box);
+      });
+    });
+  }
+
+  function pruneOldGrids() {
+    var msgs = document.querySelectorAll('#doc-ai-flow .doc-ai-msg:not(.doc-ai-msg--typing)');
+    if (!msgs.length) { return; }
+    var last = msgs[msgs.length - 1];
+    document.querySelectorAll('#doc-ai-flow .doc-ai-grid').forEach(function (g) {
+      if (!last.contains(g)) { g.parentNode.removeChild(g); }
+    });
+  }
+
+  /** 单个信息格（网格渲染与原地编辑还原共用） */
+  function renderCellHtml(k) {
+    var v = valOf(k);
+    var miss = !v && !isOptional(k);
+    var aiTag = v && fieldSrc[k] === 'autofill' ? '<i class="doc-ai-tag">AI</i>' : '';
+    var shown = v ? ZF.escape(v) : (miss ? '待补充' : '—');
+    return '<div class="doc-ai-cell' + (miss ? ' is-miss' : '') + '" data-slot-key="' + ZF.escape(k) + '" title="' + ZF.escape(k) + '">' +
+      '<div class="doc-ai-cell__k"><span>' + ZF.escape(k) + '</span>' + aiTag + '</div>' +
+      '<div class="doc-ai-cell__v">' + shown + '</div></div>';
+  }
+
+  function renderGridHtml() {
+    var list = placeholders().slice().sort(function (a, b) {
+      return (isOptional(a) ? 1 : 0) - (isOptional(b) ? 1 : 0);
+    });
+    return '<div class="doc-ai-grid">' + list.map(renderCellHtml).join('') + '</div>';
+  }
+
+  function renderAskHtml() {
+    if (generated) { return ''; }
+    var miss = missingRequired();
+    if (!miss.length) { return ''; }
+    var key = askingKey && miss.indexOf(askingKey) >= 0 ? askingKey : miss[0];
+    askingKey = key;
+    var m = metaOf(key);
+    var q = m.ask || ('请填写「' + key + '」');
+    var opts = (m.opts || []).map(function (o) {
+      return '<button type="button" class="doc-ai-opt" data-opt="' + ZF.escape(o) + '">' + ZF.escape(o) + '</button>';
+    }).join('');
+    return '<div class="doc-ai-ask" id="doc-ai-ask-box">' +
+      '<div class="doc-ai-ask__q">' + ZF.escape(q) + '</div>' +
+      (opts ? '<div class="doc-ai-ask__opts">' + opts + '</div>' : '') +
+      '<div class="doc-ai-ask__row">' +
+        '<input class="zf-form-control" id="doc-ai-ask-input" placeholder="输入回答…" autocomplete="off">' +
+        '<button type="button" class="doc-ai-send doc-ai-send--sm" id="doc-ai-ask-send" title="发送" aria-label="发送"><i class="bi bi-arrow-up"></i></button>' +
+      '</div>' +
+      '<div class="doc-ai-ask__foot">' +
+        '<button type="button" class="doc-ai-link doc-ai-link--gray" id="doc-ai-ask-skip">跳过</button>' +
+        '<button type="button" class="doc-ai-link" id="doc-ai-ask-fill">AI 补全</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function buildSummaryCard(opts) {
+    opts = opts || {};
+    var compact = !!opts.compact;
+    var miss = missingRequired();
+    var head = '';
+    if (!compact) {
+      var options = allTemplates.map(function (t) {
+        return '<option value="' + t.id + '"' + (currentTpl && String(t.id) === String(currentTpl.id) ? ' selected' : '') + '>' + ZF.escape(t.name) + '</option>';
+      }).join('');
+      head = '<div class="doc-ai-tplrow"><label for="doc-ai-tplpick">文书</label>' +
+        '<select class="doc-ai-tplpick" id="doc-ai-tplpick">' + options + '</select></div>';
+    }
+    if (generated) {
+      return head + '<p class="doc-ai-text">已生成。</p>' + renderGridHtml();
+    }
+    if (miss.length) {
+      return head + '<p class="doc-ai-text">还差 ' + miss.length + ' 项信息。</p>' + renderAskHtml() + renderGridHtml();
+    }
+    return head + '<p class="doc-ai-text">信息齐全，正在起草…</p>';
+  }
+
+  function refreshLastAiCard() {
+    var $msgs = $('#doc-ai-flow .doc-ai-msg').not('.doc-ai-msg--typing');
+    if (!$msgs.length) { return; }
+    var $last = $msgs.last();
+    $last.find('.doc-ai-body').html(buildSummaryCard({ compact: $last.attr('data-compact') === '1' }));
+    freezeOldAsks();
+    pruneOldGrids();
+    bindSlotClicks();
+  }
+
+  /** 给信息格绑定点击编辑（节点只绑一次） */
+  function bindCell($cell) {
+    if ($cell.data('bound')) { return; }
+    $cell.data('bound', 1);
+    $cell.on('click', function () { startCellEdit($cell); });
+  }
+
+  function bindSlotClicks() {
+    $('#doc-ai-flow [data-slot-key]').each(function () { bindCell($(this)); });
+  }
+
+  /**
+   * 信息格原地编辑：只替换当前这一格，不整卡重绘。
+   * 值没改（或按 Esc 取消）只还原该格显示，不重渲预览、不触发生成、不标有修改；
+   * 值改了只更新本格 + 右侧预览；此前已生成过的不再走「整卡重绘 + 正在起草 + 滚动」，
+   * 避免「点一下就刷新一下」。
+   */
+  function startCellEdit($cell) {
+    if ($cell.find('input').length) { return; }
+    var key = $cell.attr('data-slot-key');
+    var oldVal = $.trim(valOf(key));
+    $cell.html('<div class="doc-ai-cell__k"><span>' + ZF.escape(key) + '</span></div>');
+    var $inp = $('<input type="text" placeholder="回车确认">').val(valOf(key));
+    $cell.append($inp);
+    try {
+      $inp[0].focus();
+      $inp[0].setSelectionRange($inp[0].value.length, $inp[0].value.length);
+    } catch (e) { $inp.trigger('focus'); }
+    var done = false;
+
+    function restoreCell() {
+      var $new = $(renderCellHtml(key));
+      $cell.replaceWith($new);
+      bindCell($new);
+    }
+
+    function commit() {
+      if (done) { return; }
+      done = true;
+      var val = $.trim($inp.val());
+      if (val === oldVal) { restoreCell(); return; }
+      var wasGenerated = generated;
+      setField(key, val, 'manual');
+      restoreCell();
+      renderLivePreview();
+      if (wasGenerated) {
+        // 已生成后的原地修改：只更新本格与预览，不重绘整卡、不播「正在起草」、不滚动
+        touchDirty();
+      } else {
+        // 追问阶段点格子补信息：还缺则刷新追问卡；补齐则按原流程自动起草
+        generated = false;
+        askingKey = null;
+        maybeAutoGenerate();
+        if (!generated) { refreshLastAiCard(); setStatus(); }
+      }
+    }
+
+    $inp.on('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); commit(); }
+      else if (e.key === 'Escape') {
+        e.preventDefault();
+        if (!done) { done = true; restoreCell(); }
+      }
+    });
+    $inp.on('blur', commit);
+  }
+
+  /* ================= AI 流程 ================= */
+  function syncChatChrome() {
+    var inAi = mode === 'ai';
+    $('#doc-ai-empty').prop('hidden', started);
+    $('#doc-ai-flow').prop('hidden', !started);
+    $('#doc-ai-composer').prop('hidden', !started);
+    $('#doc-ai-new').prop('hidden', !(inAi && started));
+  }
+
+  function afterAnalyze() {
+    started = true;
+    syncChatChrome();
+    var miss = missingRequired();
+    appendAiMessage(buildSummaryCard(), false);
+    freezeOldAsks();
+    pruneOldGrids();
+    bindSlotClicks();
+    if (!miss.length) {
+      generateDraft();
+    } else {
+      setStatus();
+      setTimeout(scrollToAskCard, 40);
+    }
+  }
+
+  function submitFirstSentence() {
+    var $inp = $('#doc-ai-first-input');
+    var text = $.trim($inp.val());
+    if (!text) { $inp.trigger('focus'); return; }
+    $inp.val('');
+    started = true;
+    syncChatChrome();
+    pushUserBubble(text);
+    var $typing = appendTyping();
+    var reqId = ++activeReq;
+    aiParse(text).then(function (parsed) {
+      if (reqId !== activeReq) { return; }
+      var target = resolveTemplate(parsed);
+      var needSwitch = target && (!currentTpl || String(target.id) !== String(currentTpl.id));
+      var chain = needSwitch ? useTpl(target.id, { resetForm: true, resetChat: false }) : Promise.resolve(currentTpl);
+      return chain.then(function () {
+        if (reqId !== activeReq) { return; }
+        $typing.remove();
+        applyParsedFields(parsed);
+        afterAnalyze();
+      });
+    }).catch(function () {
+      $typing.remove();
+    });
+  }
+
+  function submitAskInput() {
+    var $inp = $('#doc-ai-ask-input');
+    if (!$inp.length) { return; }
+    var val = $.trim($inp.val());
+    if (!val) { $inp.trigger('focus'); return; }
+    answerSlot(askingKey, val);
+  }
+
+  function answerSlot(key, rawVal) {
+    var val = $.trim(String(rawVal || ''));
+    if (!val) { return; }
+    pushUserBubble(val);
+    var direct = normalizeValue(key, val);
+    setField(key, direct, 'manual');
+    generated = false;
+    renderLivePreview();
+    var reqId = ++activeReq;
+
+    function finish() {
+      if (reqId !== activeReq) { return; }
+      renderLivePreview();
+      var miss = missingRequired();
+      appendAiMessage(buildSummaryCard({ compact: true }), true);
+      freezeOldAsks();
+      pruneOldGrids();
+      bindSlotClicks();
+      if (!miss.length) {
+        generateDraft();
+      } else {
+        setStatus();
+        setTimeout(scrollToAskCard, 40);
+      }
+    }
+
+    // 短回答（快捷选项 / 单个值）直接落字段；较长的补充句再解析一次，顺带抽取其他字段
+    if (val.length <= 24) {
+      finish();
+      return;
+    }
+    var $typing = appendTyping();
+    aiParse(val).then(function (parsed) {
+      if (reqId !== activeReq) { return; }
+      $typing.remove();
+      applyParsedFields(parsed, key);
+      setField(key, direct, 'manual');
+      finish();
+    }).catch(function () {
+      $typing.remove();
+      finish();
+    });
+  }
+
+  function skipCurrentAsk() {
+    var miss = missingRequired();
+    var rest = miss.filter(function (k) { return k !== askingKey; });
+    if (!rest.length) { ZF.toast('已是最后一项', 'warn'); return; }
+    askingKey = rest[0];
+    refreshLastAiCard();
+    bindSlotClicks();
+    setTimeout(scrollToAskCard, 30);
+  }
+
+  /** 不继续追问：勾选「AI 补全留空项」并直接生成（留空处保存时由后端 aiFillMissing 补全） */
+  function finishWithAiFill() {
+    aiAutoFill = true;
+    $('#doc-ai-fill').prop('checked', true);
+    generated = true;
+    askingKey = null;
+    renderLivePreview();
+    refreshLastAiCard();
+    bindSlotClicks();
+    setStatus('done');
+    scrollChat();
+  }
+
+  function maybeAutoGenerate() {
+    if (mode !== 'ai' || !started || generated) { return; }
+    if (!missingRequired().length) {
+      refreshLastAiCard();
+      generateDraft();
+    }
+  }
+
+  function generateDraft() {
+    var $typing = appendTyping();
+    setStatus('working');
+    setTimeout(function () {
+      $typing.remove();
+      generated = true;
+      askingKey = null;
+      fillDraftFields();
+      renderLivePreview();
+      refreshLastAiCard();
+      bindSlotClicks();
+      setStatus(currentDocId ? 'dirty' : 'done');
+      scrollChat();
+    }, 480);
+  }
+
+  function submitFollowUp() {
+    var $inp = $('#doc-ai-follow-input');
+    var text = $.trim($inp.val());
+    if (!text) { return; }
+    $inp.val('');
+    if (!started) {
+      started = true;
+      syncChatChrome();
+      pushUserBubble(text);
+      var $typing = appendTyping();
+      var reqId = ++activeReq;
+      aiParse(text).then(function (parsed) {
+        if (reqId !== activeReq) { return; }
+        var target = resolveTemplate(parsed);
+        var needSwitch = target && (!currentTpl || String(target.id) !== String(currentTpl.id));
+        var chain = needSwitch ? useTpl(target.id, { resetForm: true, resetChat: false }) : Promise.resolve(currentTpl);
+        return chain.then(function () {
+          if (reqId !== activeReq) { return; }
+          $typing.remove();
+          applyParsedFields(parsed);
+          afterAnalyze();
+        });
+      }).catch(function () { $typing.remove(); });
+      return;
+    }
+    if (!generated) {
+      if (askingKey) { answerSlot(askingKey, text); }
+      return;
+    }
+    pushUserBubble(text);
+
+    // 生成后的改稿：识别「金额改成 18000」「公司改成 XX」「姓名改成 XX」等
+    var changed = [];
+    function applyCat(cat, value) {
+      var k = keyByCat(cat);
+      if (!k || value === undefined || value === null || $.trim(String(value)) === '') { return; }
+      setField(k, normalizeValue(k, value), 'manual');
+      if (changed.indexOf(k) < 0) { changed.push(k); }
+    }
+    var mMoney = text.match(/(?:金额|工资|欠薪).*?(?:改成|改为|是)\s*([0-9]{3,6})\s*元?/) || text.match(/([0-9]{4,6})\s*元/);
+    if (mMoney) { applyCat('amount', mMoney[1]); }
+    var mSal = text.match(/月薪.*?([0-9]{4,5})/);
+    if (mSal) { applyCat('salary', mSal[1]); }
+    var mCo = text.match(/公司(?:名)?(?:字)?(?:改成|改为|叫)\s*([\u4e00-\u9fa5]{2,20})/) || text.match(/在([\u4e00-\u9fa5]{2,12}(?:公司|科技))/);
+    if (mCo) { applyCat('company', mCo[1]); }
+    var mNm = text.match(/姓名(?:改成|改为)\s*([\u4e00-\u9fa5]{2,4})/);
+    if (mNm) { applyCat('name', mNm[1]); }
+
+    if (changed.length) {
+      generated = true;
+      renderLivePreview();
+      appendAiMessage('<p class="doc-ai-text">已更新：' + ZF.escape(changed.join('、')) + '。</p>');
+      touchDirty();
       return;
     }
 
+    var factKey = keyByCat('fact') || keyByCat('claim');
+    if (factKey) {
+      formData[factKey] = (valOf(factKey) ? valOf(factKey) + ' ' : '') + text;
+      fieldSrc[factKey] = 'manual';
+      flashKeys = [factKey];
+      renderLivePreview();
+      appendAiMessage('<p class="doc-ai-text">已补充到正文。</p>');
+      touchDirty();
+      return;
+    }
+    appendAiMessage('<p class="doc-ai-text">请切到「手动填写」修改。</p>');
+  }
+
+  /* ================= 手动填写 ================= */
+  function renderManualForm() {
+    $('#doc-tpl-select').val(currentTpl ? String(currentTpl.id) : '');
+    var phs = placeholders();
+    if (!currentTpl) { $('#doc-fill-form').empty(); return; }
+    if (!phs.length) {
+      $('#doc-fill-form').html('<div class="zf-empty">该模板无需填写信息，可直接保存</div>');
+      return;
+    }
     var html = ['<div class="zf-fill-grid">'];
     phs.forEach(function (name) {
-      var type = inferFieldType(name);
+      var type = fieldType(name);
+      var optional = isOptional(name);
+      var meta = metaOf(name);
       var esc = ZF.escape(name);
       var id = 'ph-' + esc;
-      var eid = 'err-' + esc;
-      var hint = ZF.escape(hintOf(name, type));
+      var hint = ZF.escape(meta.ph || (optional ? '可留空' : hintOf(name, type)));
       var full = (type === 'longtext') ? ' zf-field--full' : '';
+      var mark = optional
+        ? '<span class="zf-opt">（选填）</span>'
+        : '<span class="zf-required" aria-hidden="true">*</span>';
       var control;
-
       if (type === 'longtext') {
         control = '<textarea class="zf-form-control" id="' + id + '" name="' + esc +
-          '" data-ph="' + esc + '" rows="3" placeholder="' + hint + '"></textarea>';
+          '" data-ph="' + esc + '" rows="3" placeholder="' + hint + '">' + ZF.escape(valOf(name)) + '</textarea>';
       } else {
         var extra = '';
         if (type === 'idcard') { extra = ' maxlength="18"'; }
         else if (type === 'phone') { extra = ' maxlength="11" inputmode="numeric"'; }
-        else if (type === 'money') { extra = ' inputmode="decimal"'; }
+        else if (type === 'money' || type === 'number') { extra = ' inputmode="decimal"'; }
         control = '<input class="zf-form-control" type="text" id="' + id + '" name="' + esc +
-          '" data-ph="' + esc + '"' + extra + ' placeholder="' + hint + '">';
+          '" data-ph="' + esc + '"' + extra + ' value="' + ZF.escape(valOf(name)) + '" placeholder="' + hint + '">';
       }
-
       html.push('<div class="zf-field' + full + '">' +
-        '<label class="zf-form-label" for="' + id + '">' + esc +
-        '<span class="zf-required" aria-hidden="true">*</span></label>' +
+        '<label class="zf-form-label" for="' + id + '">' + esc + mark + '</label>' +
         control +
-        '<div class="zf-form-error" id="' + eid + '" role="alert"></div>' +
-        '</div>');
+        '<div class="zf-form-error" role="alert"></div></div>');
     });
     html.push('</div>');
     $('#doc-fill-form').html(html.join(''));
   }
 
-  /** 把校验结果同步到 aria-invalid，并把焦点移到第一个出错的字段 */
   function syncInvalid($form) {
     var first = null;
     $form.find('.zf-field').each(function () {
@@ -407,184 +1394,117 @@
     if (first) { first.focus(); }
   }
 
-  /** 绑定生成、复制、保存按钮 */
-  function bindResult() {
-    // 开始输入即清除该字段的错误态
-    $('#doc-fill-form').off('input.zfph').on('input.zfph', '[data-ph]', function () {
-      $(this).closest('.zf-field').removeClass('zf-field--invalid').find('.zf-form-error').text('');
-      $(this).attr('aria-invalid', 'false');
+  function validateManualForm() {
+    var $form = $('#doc-fill-form');
+    var rules = {};
+    $form.find('[data-ph]').each(function () {
+      var $i = $(this);
+      var ph = $i.attr('data-ph');
+      var type = fieldType(ph);
+      var optional = isOptional(ph);
+      var rule = optional ? { required: false, message: '' } : { required: true, message: '请填写' + ph };
+      if (type === 'idcard') {
+        rule.pattern = /^\d{17}[\dxX]$/;
+        rule.message = '身份证号应为 18 位，末位可为 X';
+      } else if (type === 'phone') {
+        rule.pattern = /^1[3-9]\d{9}$/;
+        rule.message = '手机号应为 11 位数字';
+      } else if (type === 'money') {
+        rule.pattern = /^\d+(\.\d{1,2})?$/;
+        rule.message = '金额请填写数字';
+      } else if (type === 'number') {
+        rule.pattern = /^\d+(\.\d+)?$/;
+        rule.message = '请填写数字';
+      }
+      rules[$i.attr('name')] = rule;
     });
+    ZF.clearValidate($form);
+    var ok = ZF.validate($form, rules);
+    if (!ok) { syncInvalid($form); }
+    return ok;
+  }
 
-    // 生成文书：校验 → 收集占位符 → 调接口（生成即保存）
-    $('#doc-generate').on('click', function () {
-      if (!currentTpl) {
-        ZF.toast('请先从左侧选择一个模板', 'warn');
+  /* ================= 保存 / 导出 / 我的文书 ================= */
+  function saveDoc() {
+    if (!currentTpl) {
+      ZF.toast('请先选择文书模板', 'warn');
+      return;
+    }
+    var missing = missingRequired();
+    if (mode === 'manual') {
+      if (!validateManualForm()) {
+        ZF.toast('请把带 * 的必填信息填写完整', 'warn');
         return;
       }
-      var $form = $('#doc-fill-form');
+    } else if (missing.length && !$('#doc-ai-fill').prop('checked')) {
+      ZF.toast('还有 ' + missing.length + ' 项必填信息未填写', 'warn');
+      return;
+    }
 
-      // 复用公共校验：规则按字段类型生成，格式类规则取"宽松"（不做校验位验算）
-      var rules = {};
-      $form.find('[data-ph]').each(function () {
-        var $i = $(this);
-        var ph = $i.data('ph');
-        var type = inferFieldType(ph);
-        var rule = { required: true, message: '请填写' + ph };
-        if (type === 'idcard') {
-          rule.pattern = /^\d{17}[\dxX]$/;
-          rule.message = '身份证号应为 18 位，末位可为 X';
-        } else if (type === 'phone') {
-          rule.pattern = /^1[3-9]\d{9}$/;
-          rule.message = '手机号应为 11 位数字';
-        } else if (type === 'money') {
-          rule.pattern = /^\d+(\.\d{1,2})?$/;
-          rule.message = '金额请填写数字';
-        }
-        rules[$i.attr('name')] = rule;
-      });
+    var params = {};
+    placeholders().forEach(function (k) { params[k] = valOf(k); });
+    var company = params['公司名称'] || params['被申请人'] || params['单位名称'] || params['用人单位'] || '';
+    var title = $.trim(params['标题'] || (currentTpl.name + (company ? '-' + company : '')));
+    var $btn = $('#doc-save');
 
-      ZF.clearValidate($form);
-      if (!ZF.validate($form, rules)) {
-        syncInvalid($form);
-        ZF.toast('请把带 * 的信息填写完整', 'warn');
-        return;
-      }
-
-      var params = {};
-      $form.find('[data-ph]').each(function () {
-        params[$(this).data('ph')] = $.trim($(this).val());
-      });
-      var $btn = $('#doc-generate');
-      ZF.btnLoading($btn, true, '生成中…');
-      ZF.post('/doc-records', { templateId: currentTpl.id, params: params }).then(function (doc) {
-        currentDocId = doc.id;
-        showDoc(doc);
-        loadDocList(1);
-        ZF.toast('文书已生成并保存', 'success');
+    if (currentDocId) {
+      var contentText = $.trim($('#result-body .zf-doc').text());
+      ZF.btnLoading($btn, true, '保存中…');
+      ZF.put('/doc-records/' + currentDocId, { title: title, content: contentText }).then(function () {
+        setStatus('saved');
+        ZF.toast('已更新', 'success');
+        loadDocList(docPage);
       }).catch(function () { /* 统一提示 */ }).then(function () {
         ZF.btnLoading($btn, false);
       });
-    });
-
-    // 复制全文：按钮上给出即时反馈，比只弹 toast 更明确
-    $('#doc-copy').on('click', function () {
-      var $btn = $(this);
-      ZF.copyText($('#result-body').text(), '已复制全文');
-      var old = $btn.html();
-      $btn.html('<i class="bi bi-check2"></i>已复制').prop('disabled', true);
-      setTimeout(function () { $btn.html(old).prop('disabled', false); }, 1500);
-    });
-
-    // 保存到我的文书（生成时已保存，再次点击仅提示）
-    $('#doc-save').on('click', function () {
-      if (currentDocId) {
-        ZF.toast('该文书已保存在「我的文书」中', 'info');
-        return;
-      }
-      ZF.toast('请先点击「生成文书」', 'warn');
-    });
+    } else {
+      ZF.btnLoading($btn, true, '保存中…');
+      ZF.post('/doc-records', { templateId: currentTpl.id, params: params }).then(function (doc) {
+        showDoc(doc);
+        loadDocList(1);
+        ZF.toast('已保存', 'success');
+      }).catch(function () { /* 统一提示 */ }).then(function () {
+        ZF.btnLoading($btn, false);
+      });
+    }
   }
 
-  /**
-   * 文书正文转 HTML：保留换行，并把「靠全角空格右推的落款行」改成 CSS 右对齐
-   * —— 用全角空格堆出来的对齐在比例字体下会错位。
-   * @param {string} content 原始文本
-   */
   function renderDocHtml(content) {
     if (!content) { return ''; }
-    var lines = String(content).split('\n');
+    var lines = String(content).split(/\r?\n/);
+    var start = 0;
+    while (start < lines.length && $.trim(lines[start]) === '') { start++; }
+    var title = '';
+    if (start < lines.length && $.trim(lines[start]).length <= 40) {
+      title = $.trim(lines[start]);
+      start++;
+    }
     var out = [];
-    for (var i = 0; i < lines.length; i++) {
+    for (var i = start; i < lines.length; i++) {
       var line = lines[i];
-      // 6 个以上全角空格起头、去掉空白后不超过 40 字 → 判定为落款/签名行
       if (/^[\u3000\s]{6,}\S/.test(line) && line.replace(/[\u3000\s]/g, '').length <= 40) {
         out.push('<span class="zf-doc__sign">' + ZF.escape(line.replace(/^[\u3000\s]+/, '')) + '</span>');
       } else {
         out.push(ZF.escape(line));
       }
     }
-    return out.join('\n');
+    return (title ? '<h2 class="zf-doc__title">' + ZF.escape(title) + '</h2>' : '') +
+      '<div class="zf-doc__body">' + out.join('\n').replace(/^\n+/, '') + '</div>';
   }
 
-  /**
-   * 展示生成的文书正文。
-   * 不再 scrollIntoView —— 改为切到右列的「生成结果」页签，避免整页被甩动。
-   * @param {Object} doc 文书对象（含 title / content / templateName）
-   */
   function showDoc(doc) {
-    $('#result-name').text((doc.templateName || '') + ' ｜ ' + (doc.title || ''));
+    currentDocId = doc.id || currentDocId;
+    generated = true;
     $('#result-body').html('<div class="zf-doc zf-doc--sheet">' + renderDocHtml(doc.content) + '</div>');
-    if (docTabs) { docTabs.select('result'); }
+    setStatus('saved');
+    if (mode === 'ai' && started) { refreshLastAiCard(); }
   }
 
-  /** 我的文书相关交互 */
-  function bindDocList() {
-    $('#doc-list').on('click', '.js-view', function () {
-      openDocModal($(this).data('id'), false);
-    });
-    $('#doc-list').on('click', '.js-edit', function () {
-      openDocModal($(this).data('id'), true);
-    });
-    $('#doc-list').on('click', '.js-del', function () {
-      var id = $(this).data('id');
-      ZF.confirm('确定删除这份文书吗？').then(function (ok) {
-        if (!ok) { return; }
-        ZF.del('/doc-records/' + id).then(function () {
-          ZF.toast('已删除', 'success');
-          loadDocList(docPage);
-        }).catch(function () { /* 忽略 */ });
-      });
-    });
-    $('#doc-refresh').on('click', function () { loadDocList(1); });
+  function downloadDoc(id, format) {
+    if (!id) { return; }
+    window.location.href = ZF.CTX + '/api/doc-records/' + id + '/export?format=' + encodeURIComponent(format || 'docx');
   }
 
-  /**
-   * 打开文书弹窗（查看或编辑模式）。
-   * @param {number} id 文书 id
-   * @param {boolean} editable 是否可编辑
-   */
-  function openDocModal(id, editable) {
-    ZF.get('/doc-records/' + id).then(function (doc) {
-      if (editable) {
-        $('#doc-modal-title').text('编辑文书');
-        $('#doc-modal-body').html(
-          '<div class="zf-field"><label class="zf-form-label" for="m-title">标题</label>' +
-          '<input class="zf-form-control" id="m-title" value="' + ZF.escape(doc.title || '') + '"></div>' +
-          '<div class="zf-field"><label class="zf-form-label" for="m-content">正文</label>' +
-          '<textarea class="zf-form-control" id="m-content" rows="12">' + ZF.escape(doc.content || '') + '</textarea></div>'
-        );
-        $('#doc-modal-foot').html(
-          '<button class="zf-btn zf-btn--ghost" data-bs-dismiss="modal">取消</button>' +
-          '<button class="zf-btn zf-btn--primary" id="m-save">保存修改</button>'
-        );
-        $('#m-save').off('click').on('click', function () {
-          var $btn = $(this);
-          var payload = { title: $.trim($('#m-title').val()), content: $('#m-content').val() };
-          if (!payload.title) { ZF.toast('标题不能为空', 'warn'); return; }
-          ZF.btnLoading($btn, true, '保存中…');
-          ZF.put('/doc-records/' + id, payload).then(function () {
-            bootstrap.Modal.getInstance($('#doc-modal')[0]).hide();
-            ZF.toast('已保存', 'success');
-            loadDocList(docPage);
-          }).catch(function () { /* 统一提示 */ }).then(function () {
-            ZF.btnLoading($btn, false);
-          });
-        });
-      } else {
-        $('#doc-modal-title').text(doc.title || '文书详情');
-        // 弹窗里用 --plain：去掉纸张的边框与阴影，避免和 modal 形成双重边框
-        $('#doc-modal-body').html('<div class="zf-doc zf-doc--plain">' + renderDocHtml(doc.content) + '</div>');
-        $('#doc-modal-foot').html('<button class="zf-btn zf-btn--primary" data-bs-dismiss="modal">关闭</button>');
-      }
-      var modal = new bootstrap.Modal($('#doc-modal')[0]);
-      modal.show();
-    }).catch(function () { /* 统一提示 */ });
-  }
-
-  /**
-   * 加载我的文书分页列表。
-   * @param {number} pageNum 页码
-   */
   function loadDocList(pageNum) {
     docPage = pageNum || 1;
     var $box = $('#doc-list');
@@ -592,9 +1512,8 @@
     return ZF.get('/doc-records/mine', { pageNum: docPage, pageSize: 8 }).then(function (page) {
       var total = page.total || 0;
       $('#tab-docs-count').text(total > 99 ? '99+' : total).prop('hidden', !total);
-
       if (!page.list || !page.list.length) {
-        ZF.renderEmpty($box, '还没有生成文书，先选个模板试试');
+        ZF.renderEmpty($box, '还没有保存的文书');
         $('#doc-pager').empty();
         $box.data('loaded', true);
         return;
@@ -607,14 +1526,12 @@
         html.push('<div class="zf-list__item" data-id="' + item.id + '">');
         html.push('<div class="zf-list__main">');
         html.push('<p class="zf-list__title">' + title + '</p>');
-        // 模板名与时间合并成一行元信息，不再用 <br> 硬换行
         html.push('<p class="zf-list__text">' + (tplName ? tplName + ' · ' : '') + date + '</p>');
-        html.push('</div>');
-        html.push('<div class="zf-list__meta">');
+        html.push('</div><div class="zf-list__meta">');
         html.push('<button class="zf-btn zf-btn--ghost zf-btn--sm js-view" data-id="' + item.id + '">查看</button>');
+        html.push('<button class="zf-btn zf-btn--ghost zf-btn--sm js-export" data-id="' + item.id + '">导出</button>');
         html.push('<button class="zf-btn zf-btn--ghost zf-btn--sm js-edit" data-id="' + item.id + '">编辑</button>');
-        html.push('<button class="zf-btn zf-btn--ghost zf-btn--sm js-del" data-id="' + item.id +
-          '" aria-label="删除该文书"><i class="bi bi-trash"></i></button>');
+        html.push('<button class="zf-btn zf-btn--ghost zf-btn--sm js-del" data-id="' + item.id + '" aria-label="删除该文书"><i class="bi bi-trash"></i></button>');
         html.push('</div></div>');
       });
       html.push('</div>');
@@ -625,6 +1542,198 @@
       ZF.renderEmpty($box, '加载失败，请刷新重试');
     });
   }
+
+  function openDocModal(id, editable) {
+    ZF.get('/doc-records/' + id).then(function (doc) {
+      if (editable) {
+        $('#doc-modal-title').text('编辑文书');
+        $('#doc-modal-body').html(
+          '<div class="zf-field"><label class="zf-form-label" for="m-title">标题</label>' +
+          '<input class="zf-form-control" id="m-title" value="' + ZF.escape(doc.title || '') + '"></div>' +
+          '<div class="zf-field"><label class="zf-form-label" for="m-content">正文</label>' +
+          '<textarea class="zf-form-control" id="m-content" rows="12">' + ZF.escape(doc.content || '') + '</textarea></div>'
+        );
+        $('#doc-modal-foot').html(
+          '<button type="button" class="zf-btn zf-btn--ghost" data-bs-dismiss="modal">取消</button>' +
+          '<button type="button" class="zf-btn zf-btn--primary" id="m-save">保存修改</button>'
+        );
+        $('#m-save').off('click').on('click', function () {
+          var $btn = $(this);
+          var payload = { title: $.trim($('#m-title').val()), content: $('#m-content').val() };
+          if (!payload.title) { ZF.toast('标题不能为空', 'warn'); return; }
+          ZF.btnLoading($btn, true, '保存中…');
+          ZF.put('/doc-records/' + id, payload).then(function () {
+            bootstrap.Modal.getInstance($('#doc-modal')[0]).hide();
+            ZF.toast('已保存', 'success');
+            loadDocList(docPage);
+          }).catch(function () {}).then(function () { ZF.btnLoading($btn, false); });
+        });
+      } else {
+        $('#doc-modal-title').text(doc.title || '文书详情');
+        $('#doc-modal-body').html('<div class="zf-doc zf-doc--plain">' + renderDocHtml(doc.content) + '</div>');
+        $('#doc-modal-foot').html(
+          '<button type="button" class="zf-btn zf-btn--ghost" id="m-copy"><i class="bi bi-clipboard"></i>复制全文</button>' +
+          '<button type="button" class="zf-btn zf-btn--ghost" id="m-export"><i class="bi bi-download"></i>导出 Word</button>' +
+          '<button type="button" class="zf-btn zf-btn--primary" data-bs-dismiss="modal">关闭</button>'
+        );
+        $('#m-copy').off('click').on('click', function () { ZF.copyText(doc.content || '', '已复制全文'); });
+        $('#m-export').off('click').on('click', function () { downloadDoc(id, 'docx'); });
+      }
+      new bootstrap.Modal($('#doc-modal')[0]).show();
+    }).catch(function () {});
+  }
+
+  /* ================= 视图切换与事件绑定 ================= */
+  function setDocView(name) {
+    var showMy = (name === 'mydocs');
+    $('#doc-compose-view').prop('hidden', showMy);
+    $('#my-docs').prop('hidden', !showMy);
+    if (showMy && !$('#doc-list').data('loaded')) { loadDocList(1); }
+    try {
+      var base = window.location.pathname + window.location.search;
+      history.replaceState(history.state, '', showMy ? base + '#my-docs' : base);
+    } catch (e) { /* 忽略 */ }
+  }
+
+  function switchMode(m) {
+    mode = (m === 'manual') ? 'manual' : 'ai';
+    var isAi = mode === 'ai';
+    $('#doc-ai-mode-ai').toggleClass('on', isAi).attr('aria-selected', isAi ? 'true' : 'false');
+    $('#doc-ai-mode-manual').toggleClass('on', !isAi).attr('aria-selected', !isAi ? 'true' : 'false');
+    $('#doc-ai-panel-ai').prop('hidden', !isAi);
+    $('#doc-ai-panel-manual').prop('hidden', isAi);
+    if (!isAi) {
+      renderManualForm();
+    } else {
+      refreshLastAiCard();
+      bindSlotClicks();
+    }
+    syncChatChrome();
+    setStatus();
+  }
+
+  function resetChat() {
+    activeReq++;
+    resetFormState();
+    resetAiState();
+    renderManualForm();
+    renderLivePreview();
+    setStatus();
+    if (mode !== 'ai') { switchMode('ai'); }
+    syncChatChrome();
+  }
+
+  function bindEvents() {
+    $('#doc-ai-mode-ai').on('click', function () { switchMode('ai'); });
+    $('#doc-ai-mode-manual').on('click', function () { switchMode('manual'); });
+    $('#doc-ai-new').on('click', function () { resetChat(); });
+    $('#doc-open-my').on('click', function () { setDocView('mydocs'); });
+    $('#doc-back-compose').on('click', function () { setDocView('compose'); });
+    $('#doc-refresh').on('click', function () { loadDocList(1); });
+
+    $('#doc-tpl-select').on('change', function () {
+      var id = $(this).val();
+      if (id) { pickTemplate(id); }
+    });
+
+    // 首句输入
+    $('#doc-ai-first-send').on('click', submitFirstSentence);
+    $('#doc-ai-first-input').on('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitFirstSentence(); }
+    });
+    $('#doc-ai-chips').on('click', 'button', function () {
+      var i = parseInt($(this).attr('data-ex'), 10) || 0;
+      $('#doc-ai-first-input').val(EXAMPLES[i] || '');
+      submitFirstSentence();
+    });
+
+    // 底部补充 / 改稿
+    $('#doc-ai-follow-send').on('click', submitFollowUp);
+    $('#doc-ai-follow-input').on('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); submitFollowUp(); }
+    });
+
+    // 追问卡（事件委托，卡片会被整体重绘）
+    $('#doc-ai-flow').on('click', '.doc-ai-opt', function () {
+      answerSlot(askingKey, $(this).attr('data-opt'));
+    });
+    $('#doc-ai-flow').on('click', '#doc-ai-ask-send', submitAskInput);
+    $('#doc-ai-flow').on('keydown', '#doc-ai-ask-input', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); submitAskInput(); }
+    });
+    $('#doc-ai-flow').on('click', '#doc-ai-ask-skip', skipCurrentAsk);
+    $('#doc-ai-flow').on('click', '#doc-ai-ask-fill', finishWithAiFill);
+    $('#doc-ai-flow').on('change', '#doc-ai-tplpick', function () {
+      switchTemplateKeepFields($(this).val());
+    });
+
+    // 手动表单输入 → 同步 formData 与右侧预览
+    $('#doc-fill-form').on('input', '[data-ph]', function () {
+      var key = $(this).attr('data-ph');
+      $(this).closest('.zf-field').removeClass('zf-field--invalid').find('.zf-form-error').text('');
+      $(this).attr('aria-invalid', 'false');
+      setField(key, $.trim($(this).val()), 'manual');
+      renderLivePreview();
+      touchDirty();
+    });
+
+    $('#doc-ai-fill').on('change', function () {
+      aiAutoFill = $(this).prop('checked');
+      renderLivePreview();
+      if (mode === 'ai' && generated) { refreshLastAiCard(); }
+      touchDirty();
+    });
+
+    // 右侧工具栏
+    $('#doc-print').on('click', function () { window.print(); });
+    $('#doc-copy').on('click', function () {
+      ZF.copyText($('#result-body').text(), '已复制全文');
+    });
+    $('#doc-export').on('click', function () {
+      if (!currentDocId) { ZF.toast('请先保存文书，再导出 Word', 'warn'); return; }
+      downloadDoc(currentDocId, 'docx');
+    });
+    $('#doc-save').on('click', saveDoc);
+
+    // 我的文书列表
+    $('#doc-list').on('click', '.js-view', function () { openDocModal($(this).data('id'), false); });
+    $('#doc-list').on('click', '.js-edit', function () { openDocModal($(this).data('id'), true); });
+    $('#doc-list').on('click', '.js-export', function () { downloadDoc($(this).data('id'), 'docx'); });
+    $('#doc-list').on('click', '.js-del', function () {
+      var id = $(this).data('id');
+      ZF.confirm('确定删除这份文书吗？').then(function (ok) {
+        if (!ok) { return; }
+        ZF.del('/doc-records/' + id).then(function () {
+          ZF.toast('已删除', 'success');
+          if (String(currentDocId) === String(id)) {
+            currentDocId = null;
+            setStatus();
+          }
+          loadDocList(docPage);
+        }).catch(function () {});
+      });
+    });
+  }
+
+  /* ================= 初始化 ================= */
+  ZF.initPage({ active: 'doc', title: '法律文书起草' }).then(function () {
+    bindEvents();
+    Promise.all([loadTemplates(), loadDocList(1)]).then(function () {
+      if (location.hash === '#my-docs') {
+        setDocView('mydocs');
+      } else {
+        ZF.handleHashAnchor();
+      }
+      var dm = /[?&]id=(\d+)/.exec(window.location.search || '');
+      if (dm) { openDocModal(parseInt(dm[1], 10), false); }
+      var tm = /[?&]template=([^&]+)/.exec(window.location.search || '');
+      if (tm) {
+        var tplKey = '';
+        try { tplKey = decodeURIComponent(tm[1].replace(/\+/g, ' ')); } catch (e) { tplKey = tm[1]; }
+        autoSelectTemplateByKey(tplKey);
+      }
+    });
+  });
 })(jQuery, window.ZF);
 </script>
 </body>

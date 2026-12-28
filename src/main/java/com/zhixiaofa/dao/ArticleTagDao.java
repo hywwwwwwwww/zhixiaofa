@@ -63,4 +63,15 @@ public interface ArticleTagDao {
      * @return 查询结果
      */
     java.util.List<String> findTagNamesByArticleId(Long articleId);
+
+    /**
+     * 批量查询多篇文章的标签名：返回 articleId → 标签名列表。
+     *
+     * <p>阶段六性能优化：替代「先查文章列表、再逐篇查标签」的 N+1 查询，
+     * 一页 10 篇文章由 11 次 SQL 降为 2 次（列表 1 次 + 标签 1 次）。</p>
+     *
+     * @param articleIds 文章主键列表（为空时直接返回空 Map，不查库）
+     * @return 按文章主键分组的标签名，保持标签 id 顺序
+     */
+    java.util.Map<Long, java.util.List<String>> findTagNamesByArticleIds(java.util.List<Long> articleIds);
 }

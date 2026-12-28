@@ -130,12 +130,14 @@ public class UserServiceImpl implements UserService {
             throw new BizException(ResultCode.PARAM_ERROR, "用户名需为 4~20 位字母开头的字母、数字或下划线");
         }
         checkPassword(password);
+        checkNickname(nickname);
         if (StringUtil.isNotEmpty(email) && !StringUtil.isEmail(email)) {
             throw new BizException(ResultCode.PARAM_ERROR, "邮箱格式不正确");
         }
         if (StringUtil.isNotEmpty(phone) && !StringUtil.isPhone(phone)) {
             throw new BizException(ResultCode.PARAM_ERROR, "手机号格式不正确");
         }
+        checkProfileLengths(email, phone, city, jobTitle);
         // 2. 唯一性校验
         if (userDao.findByUsername(username) != null) {
             throw new BizException(ResultCode.USERNAME_EXISTS);
@@ -157,7 +159,7 @@ public class UserServiceImpl implements UserService {
         SysUser user = new SysUser();
         user.setUsername(username.trim());
         user.setSalt(salt);
-        user.setPassword(PasswordUtil.encrypt(salt, password));
+        user.setPassword(PasswordUtil.hashPassword(salt, password));
         user.setNickname(StringUtil.defaultIfEmpty(nickname, username));
         user.setEmail(StringUtil.trim(email));
         user.setPhone(StringUtil.trim(phone));
@@ -198,6 +200,15 @@ public class UserServiceImpl implements UserService {
         if (user.getStatus() == null || user.getStatus() != 1) {
             throw new BizException(ResultCode.ACCOUNT_DISABLED);
         }
+        // 透明升级：历史单轮 SHA-256 摘要校验通过后，立即换成加盐 PBKDF2 摘要并落库
+        if (PasswordUtil.isLegacyHash(user.getPassword())) {
+            String newSalt = PasswordUtil.generateSalt();
+            String newHash = PasswordUtil.hashPassword(newSalt, password);
+            userDao.updatePassword(user.getId(), newHash, newSalt);
+            user.setSalt(newSalt);
+            user.setPassword(newHash);
+            log.info("历史 SHA-256 密码已透明升级为 PBKDF2: userId={}", user.getId());
+        }
         LocalDateTime now = DateUtil.now();
         userDao.updateLastLogin(user.getId(), now);
         user.setLastLoginAt(now);
@@ -218,12 +229,14 @@ public class UserServiceImpl implements UserService {
     public SysUser updateProfile(Long id, String nickname, String email, String phone,
                                  String city, String jobTitle, String avatar) {
         SysUser user = getById(id);
+        checkNickname(nickname);
         if (StringUtil.isNotEmpty(email) && !StringUtil.isEmail(email)) {
             throw new BizException(ResultCode.PARAM_ERROR, "邮箱格式不正确");
         }
         if (StringUtil.isNotEmpty(phone) && !StringUtil.isPhone(phone)) {
             throw new BizException(ResultCode.PARAM_ERROR, "手机号格式不正确");
         }
+        checkProfileLengths(email, phone, city, jobTitle);
         // 邮箱改动时需要去重
         if (StringUtil.isNotEmpty(email) && !email.equals(user.getEmail())) {
             SysUser other = userDao.findByEmail(email);
@@ -272,6 +285,20 @@ public class UserServiceImpl implements UserService {
         if (!mailService.isConfigured()) {
             throw new BizException(ResultCode.MAIL_NOT_CONFIGURED);
         }
+        // 先确认邮箱是否绑定了可用账号，未绑定/账号禁用都明确告诉用户 ——
+        // 之前为防枚举一律回「已发送」并静默不发信，结果用户一直收不到还不知道原因（2026-12-23 改）。
+        SysUser user = userDao.findByEmail(mail);
+        if (user == null) {
+            log.info("找回密码：邮箱未绑定任何账号: email={}", mail);
+            throw new BizException(ResultCode.USER_NOT_FOUND,
+                    "该邮箱未绑定任何账号，请检查邮箱地址是否正确，或先注册账号");
+        }
+        if (user.getStatus() == null || user.getStatus() != 1) {
+            log.info("找回密码：邮箱对应账号已禁用: email={}, userId={}", mail, user.getId());
+            throw new BizException(ResultCode.ACCOUNT_DISABLED,
+                    "该邮箱绑定的账号已被禁用，无法找回密码，请联系管理员");
+        }
+
         LocalDateTime now = DateUtil.now();
         checkSendQuota(mail, SCENE_RESET, clientIp, now);
 
@@ -290,16 +317,6 @@ public class UserServiceImpl implements UserService {
         record.setId(verifyCodeDao.insert(record));
         // 发信顺手清一次旧码：这张表只增不删会一直长，而过期的码没有任何留存价值
         verifyCodeDao.purgeBefore(now.minusHours(CODE_RETENTION_HOURS));
-
-        SysUser user = userDao.findByEmail(mail);
-        if (user == null || user.getStatus() == null || user.getStatus() != 1) {
-            // 邮箱没绑定可用账号：不发信、把这条码作废，但**正常返回** —— 调用方给的是同一句
-            // 「验证码已发送」，于是这个匿名接口不会变成一台账号枚举机。
-            // 仍要先落库，是为了让邮箱/IP 配额对这种请求同样计数，否则刷不存在的邮箱不受限制。
-            verifyCodeDao.markUsed(record.getId());
-            log.info("找回密码：邮箱未绑定可用账号，已跳过发信");
-            return;
-        }
 
         try {
             mailService.sendPasswordResetCode(mail, code, CODE_TTL_MINUTES);
@@ -532,10 +549,55 @@ public class UserServiceImpl implements UserService {
         }
     }
 
+    /**
+     * 资料字段长度校验：与 {@code sys_user} 列宽对齐（email 100 / phone 20 / city 50 / job_title 50），
+     * 超限直接返回明确业务提示，避免落库时触发 SQL 数据截断异常（前端只看到「服务器内部错误」）。
+     */
+    private void checkProfileLengths(String email, String phone, String city, String jobTitle) {
+        if (email != null && email.trim().length() > 100) {
+            throw new BizException(ResultCode.PARAM_ERROR, "邮箱最多 100 个字符");
+        }
+        if (phone != null && phone.trim().length() > 20) {
+            throw new BizException(ResultCode.PARAM_ERROR, "手机号最多 20 个字符");
+        }
+        if (city != null && city.trim().length() > 50) {
+            throw new BizException(ResultCode.PARAM_ERROR, "所在城市最多 50 个字符");
+        }
+        if (jobTitle != null && jobTitle.trim().length() > 50) {
+            throw new BizException(ResultCode.PARAM_ERROR, "岗位最多 50 个字符");
+        }
+    }
+
+    /**
+     * 昵称基础校验：长度不超过 30，不得包含尖括号或控制字符。
+     *
+     * <p>昵称会出现在后台用户列表、删除确认弹窗等位置，即使前端渲染都做了转义，
+     * 也不该把 HTML 标签原样存进库（纵深防御，阻止存储型 XSS 的入口）；空昵称保持原逻辑
+     * （注册时回落到用户名、改资料时保持提交值）。</p>
+     */
+    private void checkNickname(String nickname) {
+        if (nickname == null) {
+            return;
+        }
+        String t = nickname.trim();
+        if (t.isEmpty()) {
+            return;
+        }
+        if (t.length() > 30) {
+            throw new BizException(ResultCode.PARAM_ERROR, "昵称最多 30 个字符");
+        }
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c == '<' || c == '>' || c < 0x20 || c == 0x7F) {
+                throw new BizException(ResultCode.PARAM_ERROR, "昵称不能包含 < > 等特殊字符");
+            }
+        }
+    }
+
     /** 换新盐并落库，避免同一密码在库里出现相同摘要 */
     private void saveNewPassword(SysUser user, String newPassword) {
         String salt = PasswordUtil.generateSalt();
-        userDao.updatePassword(user.getId(), PasswordUtil.encrypt(salt, newPassword), salt);
+        userDao.updatePassword(user.getId(), PasswordUtil.hashPassword(salt, newPassword), salt);
     }
 
     /**

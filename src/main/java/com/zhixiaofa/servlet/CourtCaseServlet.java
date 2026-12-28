@@ -14,6 +14,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -39,7 +40,9 @@ public class CourtCaseServlet extends BaseServlet {
                 return Result.success("推演完成", ServiceFactory.courtCase().evaluate(
                         user.getId(), RequestUtil.getString(req, "title"),
                         RequestUtil.require(req, "description"),
-                        RequestUtil.getString(req, "caseType")));
+                        RequestUtil.getString(req, "caseType"),
+                        nullableDecimal(req, "monthlySalary"),
+                        nullableInteger(req, "workMonths")));
             }
             if ("GET".equals(method)) {
                 requireAdmin(req);
@@ -68,7 +71,9 @@ public class CourtCaseServlet extends BaseServlet {
 
         Long id = segmentAsLong(req, 0);
         if ("GET".equals(method)) {
-            return Result.success(ServiceFactory.courtCase().getById(id));
+            SysUser user = requireLogin(req);
+            return Result.success(ServiceFactory.courtCase().getById(id, user.getId(),
+                    "ADMIN".equalsIgnoreCase(user.getRole())));
         }
         if ("DELETE".equals(method)) {
             SysUser user = requireLogin(req);
@@ -76,5 +81,31 @@ public class CourtCaseServlet extends BaseServlet {
             return Result.success("删除成功", null);
         }
         throw new BizException(ResultCode.METHOD_NOT_ALLOWED, "不支持的请求方法: " + method);
+    }
+
+    /** 可空金额参数：空串 / 缺省返回 null；非法数字返回明确业务提示 */
+    private static BigDecimal nullableDecimal(HttpServletRequest req, String name) {
+        String raw = StringUtil.trim(RequestUtil.getString(req, name));
+        if (StringUtil.isEmpty(raw)) {
+            return null;
+        }
+        try {
+            return new BigDecimal(raw);
+        } catch (NumberFormatException e) {
+            throw new BizException(ResultCode.PARAM_ERROR, "月工资必须是数字");
+        }
+    }
+
+    /** 可空整数参数：空串 / 缺省返回 null；非法数字返回明确业务提示 */
+    private static Integer nullableInteger(HttpServletRequest req, String name) {
+        String raw = StringUtil.trim(RequestUtil.getString(req, name));
+        if (StringUtil.isEmpty(raw)) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(raw);
+        } catch (NumberFormatException e) {
+            throw new BizException(ResultCode.PARAM_ERROR, "工作年限（月）必须是整数");
+        }
     }
 }

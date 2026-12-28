@@ -127,6 +127,10 @@ public final class SqlBuilder {
      * <p>用 {@code MATCH ... AGAINST} 代替 {@code LIKE '%kw%'}：
      * 后者无法使用索引，数据量上来后退化成全表扫描。</p>
      *
+     * <p><b>单字回落：</b>ngram 解析器最小分词长度为 2（{@code ngram_token_size} 默认 2），
+     * 单个汉字在全文索引里不存在词项，{@code MATCH} 必然 0 命中，因此关键词去空格后长度不足 2 时
+     * 自动改走 {@link #andLike(String, String)} 的 LIKE 兜底，保证「搜一个字」也能查到。</p>
+     *
      * @param columns 参与检索的常量列名串，如 {@code "title, content, keywords"}
      * @param keyword 关键词，为空时该条件不生效（避免 MATCH 匹配 NULL 导致查不到任何数据）
      */
@@ -134,9 +138,13 @@ public final class SqlBuilder {
         if (keyword == null || keyword.trim().isEmpty()) {
             return this;
         }
+        String kw = keyword.trim();
+        if (kw.length() < 2) {
+            return andLike(columns, kw);
+        }
         where.append(" AND MATCH(").append(columns)
              .append(") AGAINST (? IN NATURAL LANGUAGE MODE) ");
-        args.add(keyword.trim());
+        args.add(kw);
         return this;
     }
 

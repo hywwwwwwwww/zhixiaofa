@@ -499,9 +499,12 @@ textarea.zf-form-control { resize: vertical; min-height: 96px; line-height: 1.65
 .zf-upload--done .zf-upload__icon,
 .zf-upload--done .zf-upload__title,
 .zf-upload--done .zf-upload__hint { display: none; }
-.zf-upload--done .zf-upload__status { margin-top: 0; }
+/* 折叠态只剩 status 一个子项：让它吃满整行宽度且允许压缩。
+   原先 .zf-upload__status 是 flex:0 0 auto（按内容定宽），子项 width:100% 在 auto 宽度盒子里无效，
+   文件名 + 重新选择/移除会向右溢出卡片、压到右侧「正在审查」栏上（2026-12-23 实测截图）。 */
+.zf-upload--done .zf-upload__status { margin-top: 0; flex: 1 1 auto; min-width: 0; width: 100%; }
 .zf-upload--done .zf-upload__file {
-  display: flex; width: 100%; align-items: center; gap: 8px;
+  display: flex; width: 100%; min-width: 0; max-width: 100%; align-items: center; gap: 8px;
   border: none; border-radius: 0; padding: 0; background: transparent;
 }
 .zf-upload__name {
@@ -673,7 +676,7 @@ textarea.zf-form-control { resize: vertical; min-height: 96px; line-height: 1.65
   background: var(--zf-muted); color: var(--zf-ink-2);
 }
 .zf-badge--high { background: var(--zf-danger-soft); color: var(--zf-danger-ink); }
-.zf-badge--mid { background: #fef6e0; color: #9a6a00; }
+.zf-badge--mid { background: var(--zf-warning-soft); color: var(--zf-warning-ink); }
 .zf-badge--low { background: var(--zf-success-soft); color: var(--zf-success-ink); }
 .zf-badge--primary { background: var(--zf-primary-light); color: var(--zf-primary-ink); }
 .zf-badge--ok { background: var(--zf-success-soft); color: var(--zf-success-ink); }
@@ -760,15 +763,17 @@ textarea.zf-form-control { resize: vertical; min-height: 96px; line-height: 1.65
   z-index: 9999; display: flex; flex-direction: column; gap: 8px; align-items: center;
 }
 .zf-toast {
-  min-width: 200px; max-width: 460px; padding: 10px 18px;
-  border-radius: var(--zf-radius); font-size: 13.5px; color: #fff;
-  box-shadow: var(--zf-shadow-md); animation: zf-toast-in .22s ease-out;
+  min-width: 220px; max-width: 480px; padding: 11px 16px;
+  border-radius: var(--zf-radius); font-size: 13.5px; line-height: 1.5;
+  box-shadow: var(--zf-shadow-md); animation: zf-toast-in .2s ease-out;
   display: flex; align-items: center; gap: 8px;
+  background: #fff; border: 1px solid var(--zf-border); border-left: 4px solid var(--zf-primary);
+  color: var(--zf-ink);
 }
-.zf-toast--success { background: #2e9e52; }
-.zf-toast--error { background: #d94848; }
-.zf-toast--warn { background: #d99a1e; }
-.zf-toast--info { background: #3d7ff0; }
+.zf-toast--success { background: #e9f2ec; color: #245a3f; border-color: #c7dfd0; border-left-color: #2f6f4e; }
+.zf-toast--error { background: #f7ebe9; color: #8f2820; border-color: #e8c4c0; border-left-color: #b0342a; }
+.zf-toast--warn { background: #fbf2df; color: #8a5c00; border-color: #e8d5a8; border-left-color: #c98a3a; }
+.zf-toast--info { background: #e8eef5; color: #142b47; border-color: #c9d7ea; border-left-color: #1f3a5f; }
 @keyframes zf-toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 
 /* ---------------------------------------------------------------- 登录页 */
@@ -1013,6 +1018,12 @@ textarea.zf-form-control { resize: vertical; min-height: 96px; line-height: 1.65
   font-size: 13px; font-weight: 600;
   background: var(--zf-muted); color: var(--zf-ink-2);
 }
+/* 问答页 AI 头像：用站点天平 logo（深蓝圆角方形）替代原机器人图标，
+   三处尺寸（对话头 34 / 欢迎 52 / 气泡 32）共用，用户自己的文字头像不受影响 */
+.zf-chat__avatar.zf-avatar--logo,
+.zf-welcome__avatar.zf-avatar--logo,
+.zf-msg__avatar.zf-avatar--logo { background: transparent; border-radius: 28%; }
+.zf-ai-logo { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: contain; }
 .zf-msg__main { max-width: min(760px, 82%); min-width: 0; display: flex; flex-direction: column; }
 .zf-msg--me { flex-direction: row-reverse; }
 .zf-msg--me .zf-msg__main { align-items: flex-end; }
@@ -1986,21 +1997,13 @@ textarea.zf-form-control { resize: vertical; min-height: 96px; line-height: 1.65
 /* ---------------- 打印：只留文书纸面 ---------------- */
 @media print {
   .zf-sidebar, .zf-topbar, .zf-desk__tpl, .zf-work > .zf-tabs,
-  .zf-desk__tpl, #fill-area, #my-docs,
-  #doc-result .zf-card__head, .zf-toast-wrap { display: none !important; }
+  .zf-doc-compose__form, #doc-preview-card .zf-card__head, .zf-toast-wrap { display: none !important; }
   body, .zf-app, .zf-main, .zf-content { background: #fff !important; padding: 0 !important; }
   .zf-content--doc .zf-desk { display: block; }
-  .zf-work > [role="tabpanel"] { max-height: none !important; overflow: visible !important; }
-  #doc-result { display: block !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
-  .zf-doc {
-    border: 0; box-shadow: none; border-radius: 0; padding: 0;
-    color: #000; font-size: 12pt; line-height: 1.8;
-  }
-  /* 纸面态打印：沿用衬线栈（打印场景下衬线本来就更合适），
-     并去掉屏幕用的 letter-spacing（打印不需要防粘连） */
-  .zf-doc--sheet, .zf-doc--prose {
-    font-size: 12pt; line-height: 1.75; letter-spacing: 0;
-  }
+  .zf-doc-compose { display: block; }
+  #doc-preview-card { display: block !important; border: 0 !important; background: #fff !important; padding: 0 !important; }
+  #doc-preview-card #result-body .zf-doc--sheet { max-height: none !important; overflow: visible !important; box-shadow: none !important; border: 0 !important; }
+  .zf-doc { font-size: 12pt; line-height: 1.8; }
 }
 
 /* ==================================================================
@@ -3434,5 +3437,470 @@ body.zf-theme-ink .zf-card:not(.zf-card--hero) {
   padding: 8px 20px 4px;
   font-size: 14px; line-height: 1.75; color: var(--zf-ink-2);
   word-break: break-word;
+  white-space: pre-line;   /* ZF.confirm 用纯文本渲染，文案里的 \n 靠这里换行 */
 }
 .zf-confirm .modal-footer { padding: 14px 20px 18px; border-top: 0; gap: 8px; }
+
+
+/* ==========================================================================
+   ★ 电脑端界面与布局优化（按实施计划追加；全部位于文件末尾以覆盖旧规则）
+   ========================================================================== */
+
+/* ===== 用户端画布与侧栏（不影响 body.zf-admin-page） ===== */
+/* 侧栏令牌只在带外壳 .zf-app 的页面上覆盖为白：登录页 body 同样是 zf-theme-ink 但没有
+   .zf-app，其左侧品牌区用 --zf-sidebar 作底色（应为浅蓝 #f0f6ff），不能一起被改成白 */
+body.zf-theme-ink:not(.zf-admin-page) .zf-app {
+  --zf-sidebar: #ffffff;
+}
+body.zf-theme-ink:not(.zf-admin-page) .zf-content {
+  background: #f4f5f6;
+}
+body.zf-theme-ink:not(.zf-admin-page) .app-side,
+body.zf-theme-ink:not(.zf-admin-page) .zf-sidebar {
+  background: #ffffff;
+}
+
+/* 卡片内顶部页签条（替代悬浮在卡片外的胶囊 tab） */
+.zf-card > .zf-tabs.zf-card-tabs {
+  display: flex; width: auto; flex-wrap: nowrap; align-items: center;
+  gap: 20px; margin: -16px -18px 14px; padding: 0 18px;
+  background: #fff; border: 0; border-bottom: 1px solid var(--zf-border);
+  border-radius: var(--zf-radius-lg) var(--zf-radius-lg) 0 0;
+}
+.zf-card > .zf-tabs.zf-card-tabs .zf-tabs__tab {
+  flex: 0 0 auto; min-height: 42px; padding: 10px 2px 9px;
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  background: transparent; color: var(--zf-ink-3); font-size: 13px; font-weight: 500;
+}
+.zf-card > .zf-tabs.zf-card-tabs .zf-tabs__tab:hover {
+  background: transparent; color: var(--zf-primary-ink);
+}
+.zf-card > .zf-tabs.zf-card-tabs .zf-tabs__tab--active,
+.zf-card > .zf-tabs.zf-card-tabs .zf-tabs__tab[aria-selected="true"] {
+  background: transparent; color: var(--zf-primary-ink); font-weight: 600;
+  border-bottom-color: var(--zf-primary-ink);
+}
+.zf-card > .zf-tabs.zf-card-tabs .zf-tabs__count {
+  background: var(--zf-muted); color: var(--zf-ink-3); margin-left: 4px;
+}
+
+/* 可折叠元信息块 */
+.zf-meta-fold {
+  border: 1px solid var(--zf-border); border-radius: var(--zf-radius);
+  background: var(--zf-surface-1); margin-top: 12px;
+}
+.zf-meta-fold > summary {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 12px; font-size: 12.5px; color: var(--zf-ink-2); cursor: pointer; list-style: none;
+}
+.zf-meta-fold > summary::-webkit-details-marker { display: none; }
+.zf-meta-fold > summary::after { content: "展开 ›"; font-size: 12px; color: var(--zf-primary-ink); }
+.zf-meta-fold[open] > summary::after { content: "收起 ‹"; }
+.zf-meta-fold__body {
+  padding: 2px 12px 12px; display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px;
+}
+.zf-meta-fold__body .zf-field--full { grid-column: 1 / -1; }
+
+
+/* 问答/推演结构化回答分节 */
+.zf-ans-p { margin: 0 0 7px; line-height: 1.85; color: var(--zf-ink); }
+.zf-ans-heading {
+  display: flex; align-items: center; gap: 7px;
+  margin: 14px 0 7px; font-size: 13.5px; font-weight: 600; color: var(--zf-primary-ink);
+  line-height: 1.4;
+}
+.zf-ans-heading::before {
+  content: ""; display: inline-block; width: 3px; height: 14px;
+  background: var(--zf-danger); border-radius: 2px; flex: 0 0 3px;
+}
+.zf-ans-heading:first-child { margin-top: 2px; }
+.zf-ans-steps { margin: 4px 0 8px; }
+.zf-ans-step {
+  padding-left: 20px; text-indent: -20px;
+  margin: 4px 0; line-height: 1.8; color: var(--zf-ink-2); font-size: 14px;
+}
+.zf-ans-note {
+  display: block; margin-top: 12px; padding-top: 10px;
+  border-top: 1px dashed var(--zf-border); color: var(--zf-ink-3); font-size: 12.5px; line-height: 1.6;
+}
+
+
+/* ===== 电脑端工作台布局统一：卡片内嵌页签 + 自然网格高度 ===== */
+@media (min-width: 1261px) {
+  .zf-desk {
+    grid-template-columns: minmax(360px, 400px) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+}
+/* 左列外框卡片化，去掉内层面板的重复卡片边框 */
+.zf-desk__cardbox { padding: 16px 18px; align-self: start; position: relative; }
+.zf-desk__cardbox > #zf-panel-input { position: static; border: 0; padding: 0; background: transparent; border-radius: 0; }
+.zf-desk__cardbox > #zf-panel-input[hidden],
+.zf-desk__cardbox > #zf-panel-history[hidden] { display: none !important; }
+/* 强制取消旧的绝对定位叠层（旧规则 position:absolute; top:54px） */
+.zf-desk__history {
+  position: static !important; top: auto !important; right: auto !important;
+  bottom: auto !important; left: auto !important;
+}
+.zf-desk__panel > .zf-tabs:not(.zf-card-tabs) { display: none; }
+
+/* 结果卡：解除 calc(100vh - 112px) 硬锁定与 54px 顶边错位 */
+.zf-desk__result {
+  position: static !important;
+  min-height: 520px !important;
+  max-height: none !important;
+}
+.zf-desk__result-body { overflow: visible; }
+.zf-desk__result-foot { position: static; }
+
+/* 合同正文主输入框：足够高度且可拖拽，不再被矮屏媒体查询压成 76px */
+.zf-desk__input textarea.zf-contract-main-input,
+#zf-panel-input textarea#cf-content {
+  min-height: 180px !important;
+  height: 210px;
+  resize: vertical;
+  font-size: 13.5px;
+  line-height: 1.75;
+}
+.zf-desk__input .zf-meta-fold .zf-field { margin-bottom: 0 !important; }
+.zf-desk__input .zf-meta-fold .zf-grid { display: grid; }
+
+/* 风险结论横幅与风险色条卡片 */
+.zf-risk-banner {
+  display: flex; align-items: center; gap: 14px;
+  background: var(--zf-danger-soft); border: 1px solid #e8c4c0; border-radius: 6px;
+  padding: 12px 15px; margin-bottom: 16px;
+}
+.zf-risk-banner__seal {
+  background: var(--zf-danger); color: #fff; font-weight: 600; font-size: 13.5px;
+  padding: 5px 11px; border-radius: 4px; white-space: nowrap; letter-spacing: .5px;
+}
+.zf-risk-banner__title { font-weight: 600; font-size: 14px; color: var(--zf-danger-ink); }
+.zf-risk-banner__sub { font-size: 12px; color: #8f2820; opacity: .88; margin-top: 2px; }
+.zf-risk-banner--mid { background: var(--zf-warning-soft); border-color: #e8d5a8; }
+.zf-risk-banner--mid .zf-risk-banner__seal { background: #b47b12; }
+.zf-risk-banner--mid .zf-risk-banner__title { color: var(--zf-warning-ink); }
+.zf-risk-banner--mid .zf-risk-banner__sub { color: var(--zf-warning-ink); }
+.zf-risk-banner--low { background: var(--zf-success-soft); border-color: #c7dfd0; }
+.zf-risk-banner--low .zf-risk-banner__seal { background: var(--zf-success); }
+.zf-risk-banner--low .zf-risk-banner__title,
+.zf-risk-banner--low .zf-risk-banner__sub { color: var(--zf-success-ink); }
+
+.zf-risk { border: 1px solid var(--zf-border); border-left: 3px solid #a8b2bf; border-radius: 6px; }
+.zf-risk--high { border-left-color: var(--zf-danger); }
+.zf-risk--medium { border-left-color: #c98a3a; }
+.zf-risk--low { border-left-color: var(--zf-success); }
+.zf-risk__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.zf-risk__ops { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.zf-btn--outline { border-color: #b9c8dc; color: var(--zf-primary-ink); background: #fff; }
+.zf-btn--outline:hover { background: var(--zf-primary-light); }
+
+/* 结果顶部指标与图表：用网格自适应，杜绝饼图把指标挤成竖排 */
+.zf-result-top { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; align-items: center; margin-bottom: 14px; }
+.zf-result-top > .zf-result-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+.zf-result-top__chart { width: 230px; min-width: 0; flex: none; }
+.zf-metric__value { word-break: break-word; }
+
+/* 电脑端窄窗口（1260px 及以下）工作台单列自然流，避免右栏过窄 */
+@media (max-width: 1260px) {
+  .zf-desk { grid-template-columns: 1fr !important; }
+  .zf-desk__panel { grid-column: 1; grid-row: auto; }
+  .zf-desk__result { grid-column: 1; grid-row: auto; }
+}
+@media (max-width: 1350px) and (min-width: 1261px) {
+  /* 双栏但偏窄时，结果区饼图与指标上下排或缩小饼图，防止挤压 */
+  .zf-result-top { grid-template-columns: 200px minmax(0, 1fr); }
+  .zf-result-top__chart { width: 200px; }
+}
+@media (max-width: 1100px) {
+  .zf-result-top { grid-template-columns: 1fr; }
+  .zf-result-top__chart { width: 100%; max-width: 260px; margin: 0 auto; }
+  .zf-meta-fold__body { grid-template-columns: 1fr; }
+}
+
+
+/* ===== 小法庭指标强调与卡片内正文高度 ===== */
+.zf-metric__value--accent { color: var(--zf-primary-ink); font-size: 15px; }
+.zf-desk__cardbox #court-desc { height: 170px; min-height: 140px; resize: vertical; }
+.zf-meta-fold .zf-metrics-table { margin-top: 6px; }
+
+
+/* ===== 文书起草：桌面左表单 + 右常驻纸张预览 ===== */
+.zf-content--doc .zf-work > .zf-tabs { margin-bottom: 0; }
+.zf-content--doc .zf-work > [role="tabpanel"] {
+  max-height: none !important; overflow: visible !important;
+}
+.zf-doc-compose { display: grid; grid-template-columns: minmax(320px, 5fr) minmax(0, 7fr); gap: 18px; align-items: start; }
+.zf-doc-compose__form { border-right: 1px solid var(--zf-border); padding-right: 16px; min-width: 0; }
+.zf-doc-compose__preview { min-width: 0; background: #f7f8f9; border: 1px solid var(--zf-border); border-radius: 6px; padding: 12px 14px; }
+.zf-doc-compose__preview #result-body .zf-doc--sheet { max-height: 70vh; overflow-y: auto; }
+.zf-doc-todo { background: var(--zf-warning-soft); color: var(--zf-warning-ink); padding: 0 4px; border-radius: 3px; font-family: "Microsoft YaHei", sans-serif; font-size: 12.5px; }
+@media (max-width: 1260px) {
+  .zf-doc-compose { grid-template-columns: 1fr; }
+  .zf-doc-compose__form { border-right: 0; padding-right: 0; border-bottom: 1px solid var(--zf-border); padding-bottom: 14px; }
+}
+
+
+/* ===== 首页电脑端功能卡栅格与可点法条按钮 ===== */
+@media (min-width: 1300px) {
+  .zf-content--home .zf-grid--cards { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  .zf-content--home .zf-feature { padding: 14px 15px; }
+  .zf-content--home .zf-feature__desc { font-size: 12px; line-height: 1.5; }
+}
+@media (min-width: 1101px) and (max-width: 1299px) {
+  .zf-content--home .zf-grid--cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .zf-content--home .zf-grid--cards > .zf-feature:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+.zf-hero-law-btn { border: 0; background: transparent; color: var(--zf-primary-ink); font-size: 12.5px; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
+.zf-hero-law-btn:hover, .zf-hero-law-btn--on { background: var(--zf-primary-light); text-decoration: underline; }
+
+
+/* ===== 后台看板顶部条、周期筛选与表格删除图标 ===== */
+body.zf-admin-page .zf-card__head > .zf-filter-bar {
+  border-bottom: 0; padding-bottom: 0; margin-bottom: 0; padding-top: 0;
+}
+.zf-admin-quickbar {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  padding: 10px 16px !important; margin-bottom: 14px; background: #fff;
+}
+.zf-admin-quickbar__links, .zf-admin-quickbar__stats { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12.5px; }
+.zf-admin-quickbar__links > b { color: var(--zf-primary-ink); margin-right: 4px; }
+.zf-admin-quickbar__stats { gap: 12px; color: var(--zf-ink-3); font-size: 12px; }
+.zf-admin-quickbar__stats b { color: var(--zf-ink); font-weight: 600; margin-left: 2px; }
+
+/* 表格操作列：删除图标默认即呈现柔和红，不再全灰 */
+body.zf-admin-page .zf-table .zf-btn--icon.zf-btn--danger,
+body.zf-admin-page .zf-table .zf-btn--icon.js-delete {
+  color: var(--zf-danger-ink); border-color: #e6c6c2; background: #fffafa;
+}
+body.zf-admin-page .zf-table .zf-btn--icon.zf-btn--danger:hover,
+body.zf-admin-page .zf-table .zf-btn--icon.js-delete:hover {
+  background: var(--zf-danger-soft); border-color: var(--zf-danger); color: var(--zf-danger);
+}
+
+
+/* ===== 首页：新人处境视角（按你现在的处境开始）+ 英雄区按钮组 + 可点法条头 ===== */
+.zf-hero__badge { display: inline-block; margin-bottom: 12px; }
+.zf-hero__actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.zf-hero__law-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.zf-hero__law-head .zf-hero__no { margin: 0; }
+.zf-hero__law-head .zf-badge { flex: 0 0 auto; font-size: 11px; }
+.zf-home-sec { margin-bottom: 18px; }
+.zf-home-sec__head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.zf-home-sec__title { margin: 0; font-size: 15px; font-weight: 700; color: var(--zf-ink); }
+.zf-home-sec__hint { font-size: 12px; color: var(--zf-ink-3); }
+.zf-scen-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+.zf-scen {
+  display: flex; flex-direction: column; min-height: 148px; padding: 14px 16px 13px;
+  background: #fff; border: 1px solid var(--zf-border); border-radius: var(--zf-radius-lg);
+  color: inherit; text-decoration: none;
+  transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.zf-scen:hover {
+  color: inherit; text-decoration: none; border-color: var(--zf-primary);
+  box-shadow: 0 6px 18px rgba(31, 58, 95, .08); transform: translateY(-2px);
+}
+.zf-scen:focus-visible { outline: 2px solid var(--zf-primary); outline-offset: 2px; }
+.zf-scen__kicker { font-size: 11.5px; color: var(--zf-ink-3); }
+.zf-scen__title { margin: 5px 0 9px; font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--zf-ink); }
+.zf-scen__q {
+  flex: 1 1 auto; margin: 0 0 10px; padding: 7px 9px; background: var(--zf-surface-1);
+  border-radius: 6px; font-size: 12px; line-height: 1.55; color: var(--zf-ink-3);
+}
+.zf-scen__go { font-size: 12px; font-weight: 600; color: var(--zf-primary); }
+@media (max-width: 1100px) {
+  .zf-scen-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .zf-scen-grid { grid-template-columns: 1fr; }
+  .zf-scen { min-height: 0; }
+}
+
+
+/* ===== 文书起草：原型「优化后」布局（左表单卡 + 右常驻实时公文预览） ===== */
+.zf-content--doc .zf-doc-live {
+  display: grid; grid-template-columns: minmax(340px, 440px) minmax(0, 1fr);
+  gap: 18px; align-items: start;
+}
+.zf-doc-form {
+  background: #fff; border: 1px solid var(--zf-border); border-radius: var(--zf-radius-lg);
+  padding: 16px 18px 14px; min-width: 0;
+}
+.zf-doc-tplbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.zf-doc-tplbar select { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+.zf-doc-tplbar .zf-btn { flex: 0 0 auto; }
+.zf-doc-form__title { margin: 0; font-family: var(--zf-font-head); font-size: 18px; font-weight: 400; color: var(--zf-ink); }
+.zf-doc-form__desc { margin: 4px 0 14px; font-size: 12.5px; line-height: 1.6; color: var(--zf-ink-3); }
+.zf-doc-form #doc-fill-form { margin: 0; }
+.zf-doc-form .zf-form-label { font-size: 12.5px; }
+.zf-doc-form .zf-field { margin-bottom: 0; }
+.zf-opt { color: var(--zf-primary); font-weight: 400; font-size: 12px; margin-left: 2px; }
+.zf-doc-ai {
+  display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 8px 10px;
+  background: var(--zf-surface-1); border-radius: 5px;
+  font-size: 12px; line-height: 1.6; color: var(--zf-ink-2);
+}
+.zf-doc-ai input { margin-top: 2px; flex: 0 0 auto; accent-color: var(--zf-primary); }
+.zf-doc-ai label { cursor: pointer; margin: 0; }
+.zf-doc-foot {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--zf-border);
+}
+.zf-doc-foot__status { flex: 1 1 180px; min-width: 0; font-size: 12px; line-height: 1.55; color: var(--zf-ink-3); }
+.zf-doc-foot__status b { color: var(--zf-ink); }
+.zf-doc-foot__btns { display: flex; gap: 8px; flex: 0 0 auto; flex-wrap: wrap; }
+.zf-doc-preview { min-width: 0; }
+.zf-doc-preview__bar {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 8px; font-size: 12px; color: var(--zf-ink-3);
+}
+.zf-doc-preview__bar b { color: var(--zf-ink); }
+.zf-doc-preview__tools { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.zf-linkbtn { border: 0; background: transparent; padding: 0; font-size: 12px; color: var(--zf-primary-ink); cursor: pointer; }
+.zf-linkbtn:hover { text-decoration: underline; color: var(--zf-primary); }
+.zf-linkbtn i { margin-right: 2px; font-size: 11px; }
+.zf-doc-preview #result-body .zf-doc--sheet {
+  padding: 32px 38px; min-height: 620px; max-height: none; overflow: visible;
+  border: 1px solid #d8dde3; border-radius: 2px; box-shadow: 0 4px 18px rgba(28, 33, 38, .06);
+  font-family: var(--zf-font-doc, FangSong, "仿宋", serif);
+  font-size: 15.5px; line-height: 2.05; letter-spacing: 0; color: #111;
+}
+.zf-doc-todo--ai { background: var(--zf-primary-light); color: var(--zf-primary-ink); }
+@media (max-width: 1100px) {
+  .zf-content--doc .zf-doc-live { grid-template-columns: 1fr; }
+}
+@media print {
+  .zf-doc-form, .zf-doc-preview__bar, .zf-doc-foot, .zf-card#my-docs, .zf-toast-wrap { display: none !important; }
+  .zf-content--doc .zf-doc-live { display: block !important; }
+  .zf-doc-preview #result-body .zf-doc--sheet {
+    border: 0 !important; box-shadow: none !important; padding: 0 !important;
+    min-height: 0 !important; font-size: 12pt !important; line-height: 1.8 !important;
+  }
+}
+
+
+/* ===== 公文纸文书标题：居中加粗（宋体 22px / 2px 字距，对应原型 .paper h2） ===== */
+.zf-doc__title {
+  text-align: center;
+  font-family: SimSun, "宋体", var(--zf-font-head, serif);
+  font-weight: 700;
+  font-size: 22px;
+  letter-spacing: 2px;
+  line-height: 1.6;
+  color: #111;
+  margin: 0 0 18px;
+}
+.zf-doc__body { display: block; }
+
+
+/* ===== 工作台左栏随页面固定（宽屏双列，2026-12-28） =====
+   右侧风险报告 / 推演结论较长时整页滚动，左栏（填写 / 记录）粘在顶栏下方不随页面滚走；
+   高度超出视口时只在左栏内部滚动，避免底部按钮被裁掉。
+   单列布局（≤1260px）不生效，保持原来的自然流滚动。 */
+@media (min-width: 1261px) {
+  .zf-desk__panel.zf-desk__cardbox {
+    position: sticky;
+    top: 84px;
+    align-self: start;
+    max-height: calc(100vh - 100px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+
+/* ===== 用户端法律法规库（左右分栏阅读版，2026-12-28） =====
+   顶部统一工具栏（法规下拉 / 检索 / 当前条数 / 只看收藏），下方左列表 + 右详情双栏独立滚动；
+   ≤1100px 折为单列：列表在上（限高滚动）、详情在下，点条目自动滚到详情。 */
+.zf-lawlib { display: flex; flex-direction: column; height: calc(100vh - 110px); min-height: 520px;
+  background: #fff; border: 1px solid var(--zf-border); border-radius: var(--zf-radius-lg); overflow: hidden; }
+.zf-lawlib__bar { flex: 0 0 auto; display: flex; align-items: center; gap: 12px; padding: 15px 20px;
+  border-bottom: 1px solid var(--zf-border); background: #fff; }
+.zf-lawlib__select { flex: 0 0 246px; width: 246px; height: 40px; padding: 4px 12px; font-size: 14px; }
+.zf-lawlib__search { position: relative; flex: 0 1 342px; min-width: 200px; }
+.zf-lawlib__search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+  color: var(--zf-ink-3); font-size: 14px; pointer-events: none; }
+.zf-lawlib__search .zf-form-control { height: 40px; padding-left: 33px; font-size: 14px; }
+.zf-lawlib__count { font-size: 13px; color: var(--zf-ink-3); white-space: nowrap; }
+.zf-lawlib__favonly { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 4px 12px;
+  border-radius: 4px; font-size: 12.5px; white-space: nowrap; }
+.zf-lawlib__favonly[aria-pressed="true"] { background: var(--zf-primary-light); border-color: #b9c8dc; color: var(--zf-primary-ink); }
+.zf-lawlib__favnum { font-style: normal; }
+.zf-lawlib__body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); }
+.zf-lawlib__list { min-height: 0; overflow-y: auto; border-right: 1px solid var(--zf-border); background: #fff; scrollbar-width: thin; }
+.zf-lawlib__state { padding: 36px 16px; text-align: center; font-size: 12.5px; color: var(--zf-ink-3); }
+.zf-lawlib__item { padding: 12px 16px 13px 16px; border-left: 3px solid transparent; border-bottom: 1px solid #f0f2f5;
+  cursor: pointer; outline: none; }
+.zf-lawlib__item:hover { background: #f5f8fc; }
+.zf-lawlib__item:focus-visible { box-shadow: inset 0 0 0 2px var(--zf-primary-light); }
+.zf-lawlib__item.is-active { background: #eef3fb; border-left-color: #1f3a5f; }
+.zf-lawlib__item-no { display: flex; align-items: baseline; gap: 6px; margin: 0 0 3px; font-size: 14px; font-weight: 600;
+  line-height: 1.45; color: var(--zf-ink); min-width: 0; }
+.zf-lawlib__item-no > span:first-child { flex: 0 0 auto; }
+.zf-lawlib__item-law { font-size: 11.5px; font-weight: 400; color: var(--zf-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zf-lawlib__item-text { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--zf-ink-2);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.zf-lawlib__more { display: flex; align-items: center; justify-content: center; gap: 5px; width: calc(100% - 24px); margin: 10px 12px; }
+.zf-lawlib__detail { min-height: 0; overflow-y: auto; padding: 22px 40px 28px 38px; background: #fff; scrollbar-width: thin; }
+.zf-lawlib__detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.zf-lawlib__detail-title { min-width: 0; }
+.zf-lawlib__detail-law { margin: 0 0 6px; font-size: 14px; line-height: 1.5; font-weight: 600; color: var(--zf-ink); }
+.zf-lawlib__detail-no { margin: 0 0 10px; font-size: 26px; font-weight: 700; line-height: 1.3; letter-spacing: .5px; color: var(--zf-ink); }
+.zf-lawlib__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 12.5px; line-height: 1.6; color: var(--zf-ink-3); }
+.zf-lawlib__status { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px;
+  background: var(--zf-success-soft); font-size: 12px; font-weight: 600; line-height: 1.6; color: var(--zf-success-ink); }
+.zf-lawlib__status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--zf-success); }
+.zf-lawlib__ops { display: inline-flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+.zf-lawlib__opbtn { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 4px 12px;
+  border: 1px solid #dfe3e8; border-radius: 4px; background: #fff; color: var(--zf-ink); font-size: 12.5px; }
+.zf-lawlib__opbtn:hover { background: #f6f8fb; color: var(--zf-ink); }
+.zf-lawlib__opbtn.is-fav { border-color: #cfd6e0; background: #fff; color: var(--zf-ink); }
+.zf-lawlib__content { margin: 0; font-size: 15px; line-height: 2.2; color: var(--zf-ink-2); }
+.zf-lawlib__content p { margin: 0 0 30px; }
+.zf-lawlib__related { margin-top: 12px; padding-top: 16px; border-top: 1px dashed #e2e6ec;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 13px; font-weight: 600; color: var(--zf-ink); }
+.zf-lawlib__related[hidden] { display: none !important; }
+.zf-lawlib__chip { display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 5px;
+  border: 1px solid #d5dbe3; background: #fff; font-family: inherit; font-size: 13px; font-weight: 500;
+  color: var(--zf-primary-ink); cursor: pointer; }
+.zf-lawlib__chip:hover { background: var(--zf-primary-light); border-color: #b9c8dc; }
+.zf-lawlib__placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  min-height: 100%; height: 100%; color: var(--zf-ink-3); font-size: 13px; }
+.zf-lawlib__placeholder i { font-size: 26px; color: var(--zf-ink-4); }
+@media (max-width: 1100px) {
+  .zf-lawlib { height: auto; min-height: 0; }
+  .zf-lawlib__bar { flex-wrap: wrap; gap: 8px 10px; padding: 12px; }
+  .zf-lawlib__select { flex: 1 1 160px; width: auto; min-width: 0; }
+  .zf-lawlib__search { flex: 1 1 100%; order: 5; max-width: none; }
+  .zf-lawlib__favonly { margin-left: auto; }
+  .zf-lawlib__body { grid-template-columns: 1fr; }
+  .zf-lawlib__list { max-height: 320px; border-right: 0; border-bottom: 1px solid var(--zf-border); }
+  .zf-lawlib__detail { overflow: visible; padding: 16px; }
+  .zf-lawlib__placeholder { min-height: 160px; }
+  .zf-lawlib__detail-no { font-size: 20px; }
+}
+@media (max-width: 560px) {
+  .zf-lawlib__count { flex: 1 1 100%; order: 6; }
+  .zf-lawlib__favonly { margin-left: 0; }
+  .zf-lawlib__detail-head { gap: 8px; }
+  .zf-lawlib__ops { width: 100%; }
+}
+
+
+/* ===== 文书起草「AI 一句话起草」区（2026-12-28） =====
+   位于模板下拉与填写表单之间：一句话描述 → AI 自动回填字段；缺的信息用浅黄追问块展示。 */
+.zf-ai-draft { margin: 12px 0 14px; padding: 12px 13px; border: 1px solid #d5e0f0; border-radius: var(--zf-radius);
+  background: linear-gradient(180deg, #f5f8ff 0%, #ffffff 100%); }
+.zf-ai-draft__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.zf-ai-draft__badge { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--zf-primary-ink); }
+.zf-ai-draft__sub { font-size: 11.5px; color: var(--zf-ink-3); }
+.zf-ai-draft__input { width: 100%; resize: vertical; min-height: 58px; font-size: 13px; line-height: 1.65; }
+.zf-ai-draft__bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+.zf-ai-draft__status { flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--zf-ink-3); }
+.zf-ai-draft__ask { margin-top: 9px; padding: 9px 11px; border: 1px solid #f0d9a8; border-radius: 5px; background: var(--zf-warning-soft); }
+.zf-ai-draft__ask[hidden] { display: none !important; }
+.zf-ai-draft__ask-head { display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--zf-warning-ink); }
+.zf-ai-draft__ask-text { margin: 4px 0 0; font-size: 12.5px; line-height: 1.65; color: var(--zf-ink); }
+.zf-ai-draft__ask-fields { margin: 4px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--zf-ink-3); }

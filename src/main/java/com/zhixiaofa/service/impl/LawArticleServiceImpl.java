@@ -15,8 +15,10 @@ import org.slf4j.LoggerFactory;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 法条业务实现。
@@ -60,12 +62,72 @@ public class LawArticleServiceImpl implements LawArticleService {
     public PageResult<LawArticle> page(String keyword, String category, String lawName, int pageNum, int pageSize) {
         pageNum = Math.max(1, pageNum);
         pageSize = pageSize < 1 ? 10 : Math.min(pageSize, 100);
+        // 用户输入的是「38条 / 第38条 / 第三十八条」这类纯条号查询时，精确按条号匹配，
+        // 不再走全文检索（实测全文检索「第三十八条」会把其它提到该条号的条文排到前面）
+        String articleNo = articleNoFromKeyword(keyword);
+        if (articleNo != null) {
+            long noTotal = lawDao.countByArticleNo(lawName, articleNo);
+            if (noTotal == 0) {
+                return PageResult.empty(pageNum, pageSize);
+            }
+            return PageResult.of(lawDao.findByArticleNo(lawName, articleNo, (pageNum - 1) * pageSize, pageSize),
+                    noTotal, pageNum, pageSize);
+        }
         long total = lawDao.countByCondition(keyword, category, lawName);
         if (total == 0) {
             return PageResult.empty(pageNum, pageSize);
         }
         return PageResult.of(lawDao.findByCondition(keyword, category, lawName, (pageNum - 1) * pageSize, pageSize),
                 total, pageNum, pageSize);
+    }
+
+    /** 纯条号查询解析：「38条 / 第38条 / 第三十八条」→「第三十八条」；不是纯条号返回 null */
+    static String articleNoFromKeyword(String keyword) {
+        String k = keyword == null ? "" : keyword.trim();
+        if (k.isEmpty()) {
+            return null;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("^第?\\s*([0-9]{1,3}|[一二三四五六七八九十百零〇两]+)\\s*条$").matcher(k);
+        if (!m.matches()) {
+            return null;
+        }
+        String body = m.group(1);
+        if (body.matches("[0-9]{1,3}")) {
+            int n = Integer.parseInt(body);
+            if (n < 1 || n > 999) {
+                return null;
+            }
+            return "第" + toChineseNumber(n) + "条";
+        }
+        return "第" + body + "条";
+    }
+
+    /** 阿拉伯数字 1~999 → 中文条号数字（38→三十八，105→一百零五，110→一百一十） */
+    static String toChineseNumber(int n) {
+        String[] d = {"零", "一", "二", "三", "四", "五", "六", "七", "八", "九"};
+        if (n < 10) {
+            return d[n];
+        }
+        if (n < 20) {
+            return "十" + (n % 10 == 0 ? "" : d[n % 10]);
+        }
+        if (n < 100) {
+            return d[n / 10] + "十" + (n % 10 == 0 ? "" : d[n % 10]);
+        }
+        int h = n / 100;
+        int r = n % 100;
+        StringBuilder sb = new StringBuilder(d[h]).append("百");
+        if (r == 0) {
+            return sb.toString();
+        }
+        if (r < 10) {
+            return sb.append("零").append(d[r]).toString();
+        }
+        if (r < 20) {
+            return sb.append("一十").append(r % 10 == 0 ? "" : d[r % 10]).toString();
+        }
+        return sb.append(d[r / 10]).append("十").append(r % 10 == 0 ? "" : d[r % 10]).toString();
     }
 
     @Override
@@ -75,6 +137,77 @@ public class LawArticleServiceImpl implements LawArticleService {
             throw new BizException(ResultCode.DATA_NOT_FOUND, "法条不存在");
         }
         return article;
+    }
+
+    @Override
+    public List<LawArticle> related(Long id, int limit) {
+        LawArticle cur = lawDao.findById(id);
+        if (cur == null) {
+            throw new BizException(ResultCode.DATA_NOT_FOUND, "法条不存在");
+        }
+        int want = limit < 1 ? 2 : Math.min(limit, 5);
+        Set<Long> used = new HashSet<>();
+        used.add(cur.getId());
+        List<LawArticle> out = new ArrayList<>();
+        String lawName = cur.getLawName();
+
+        // ① 主题词：取 keywords 里的业务词（过滤「第X条」条号本身）+ 非章节标题，如第十九条 → 试用期/期限/六个月/一个月/试用期期限
+        List<String> terms = new ArrayList<>();
+        String kw = cur.getKeywords() == null ? "" : cur.getKeywords();
+        for (String t : kw.split("[\\s,，、;；/|]+")) {
+            String s = t.trim();
+            if (s.length() >= 2 && !s.matches("第[一二三四五六七八九十百零〇两\\d]+条") && !terms.contains(s)) {
+                terms.add(s);
+            }
+        }
+        String title = cur.getTitle() == null ? "" : cur.getTitle().trim();
+        if (title.length() >= 2 && title.length() <= 20
+                && !title.matches("第[一二三四五六七八九十百零〇两\\d]+[章节].*") && !terms.contains(title)) {
+            terms.add(title);
+        }
+        if (!terms.isEmpty()) {
+            String queryText = String.join(" ", terms);
+            String topic = terms.get(0);
+            for (LawArticle r : lawDao.findRelatedByText(lawName, cur.getId(), queryText, topic, want * 2)) {
+                if (r != null && r.getId() != null && used.add(r.getId())) {
+                    out.add(r);
+                    if (out.size() >= want) {
+                        break;
+                    }
+                }
+            }
+        }
+        // ② 不足时用同一法规内条号距离最近的相邻条文补位
+        if (out.size() < want) {
+            final int curSeq = cur.getSeq() == null ? Integer.MAX_VALUE : cur.getSeq();
+            List<LawArticle> sameLaw = new ArrayList<>(lawDao.findByCondition(null, null, lawName, 0, 200));
+            sameLaw.sort(new Comparator<LawArticle>() {
+                @Override
+                public int compare(LawArticle a, LawArticle b) {
+                    int da = a.getSeq() == null ? Integer.MAX_VALUE : Math.abs(a.getSeq() - curSeq);
+                    int db = b.getSeq() == null ? Integer.MAX_VALUE : Math.abs(b.getSeq() - curSeq);
+                    return da != db ? Integer.compare(da, db) : Long.compare(a.getId(), b.getId());
+                }
+            });
+            for (LawArticle a : sameLaw) {
+                if (a != null && a.getId() != null && used.add(a.getId())) {
+                    out.add(a);
+                    if (out.size() >= want) {
+                        break;
+                    }
+                }
+            }
+        }
+        // ③ 按法律内序号正序展示（如第十九条 → 第二十条、第八十三条）
+        out.sort(new Comparator<LawArticle>() {
+            @Override
+            public int compare(LawArticle a, LawArticle b) {
+                int sa = a.getSeq() == null ? Integer.MAX_VALUE : a.getSeq();
+                int sb = b.getSeq() == null ? Integer.MAX_VALUE : b.getSeq();
+                return sa != sb ? Integer.compare(sa, sb) : Long.compare(a.getId(), b.getId());
+            }
+        });
+        return out;
     }
 
     @Override

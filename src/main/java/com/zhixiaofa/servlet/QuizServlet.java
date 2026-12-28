@@ -73,7 +73,7 @@ public class QuizServlet extends BaseServlet {
         }
         if ("stats".equals(segs[0]) && "GET".equals(method)) {
             requireAdmin(req);
-            return Result.success(service.articleCategoryStats());
+            return Result.success(service.quizCategoryStats());
         }
 
         Long id = segmentAsLong(req, 0);

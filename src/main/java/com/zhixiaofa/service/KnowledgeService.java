@@ -30,7 +30,17 @@ public interface KnowledgeService {
     /** 文章详情（自动累计阅读量，并补齐标签） */
     KnowledgeArticle articleDetail(Long id);
 
+    /**
+     * 文章详情（带可见性控制）。
+     *
+     * @param includeUnpublished 管理员预览草稿时传 true；普通用户/匿名传 false（未发布草稿按「不存在」处理）
+     */
+    KnowledgeArticle articleDetail(Long id, boolean includeUnpublished);
+
     void likeArticle(Long id);
+
+    /** 点赞（带可见性控制：未发布草稿不可点赞） */
+    void likeArticle(Long id, boolean includeUnpublished);
 
     /**
      * 生成文章「AI 导读」。
@@ -48,6 +58,9 @@ public interface KnowledgeService {
      */
     java.util.Map<String, String> articleGuide(Long id);
 
+    /** 生成文章「AI 导读」（带可见性控制：未发布草稿仅管理员可生成） */
+    java.util.Map<String, String> articleGuide(Long id, boolean includeUnpublished);
+
     KnowledgeArticle saveArticle(KnowledgeArticle article, List<String> tags);
 
     KnowledgeArticle updateArticle(Long id, KnowledgeArticle article, List<String> tags);
@@ -55,6 +68,13 @@ public interface KnowledgeService {
     void deleteArticle(Long id);
 
     List<Map<String, Object>> articleCategoryStats();
+
+    /**
+     * 题库按分类统计（后台题库页饼图用，数据来自 {@code quiz_question}）。
+     *
+     * @return 每项 {@code {label: 分类, value: 题数}}
+     */
+    List<Map<String, Object>> quizCategoryStats();
 
     List<Map<String, Object>> topArticles(int limit);
 

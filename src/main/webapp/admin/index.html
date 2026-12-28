@@ -10,7 +10,7 @@
 <link rel="shortcut icon" href="../favicon.ico">
 <link rel="stylesheet" href="../vendor/bootstrap/bootstrap.min.css">
   <link rel="stylesheet" href="../vendor/bootstrap-icons/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="../css/app.css?v=20261021e">
+  <link rel="stylesheet" href="../css/app.css?v=20261228spj">
 </head>
 <body class="zf-admin-page zf-theme-ink">
 
@@ -19,7 +19,27 @@
     <header class="zf-topbar"></header>
 
     <section class="zf-content">
-      <!-- 指标卡：来自 overview -->
+      <!-- 顶部快捷操作与业务规模条（原底部快捷入口上移，指标不丢） -->
+      <div class="zf-card zf-admin-quickbar">
+        <div class="zf-admin-quickbar__links">
+          <b>快捷操作</b>
+          <a class="zf-btn zf-btn--ghost zf-btn--sm" href="laws.html">法规管理</a>
+          <a class="zf-btn zf-btn--ghost zf-btn--sm" href="knowledge.html">文章管理</a>
+          <a class="zf-btn zf-btn--ghost zf-btn--sm" href="doc-templates.html">模板管理</a>
+          <a class="zf-btn zf-btn--ghost zf-btn--sm" href="users.html">用户管理</a>
+        </div>
+        <div class="zf-admin-quickbar__stats">
+          <span>推演 <b data-stat="courtCaseCount">-</b></span>
+          <span>文书 <b data-stat="docCount">-</b></span>
+          <span>模板 <b data-stat="templateCount">-</b></span>
+          <span>文章 <b data-stat="articleCount">-</b></span>
+          <span>法条 <b data-stat="lawCount">-</b></span>
+          <span>答题 <b data-stat="quizCount">-</b></span>
+          <span>日志 <b data-stat="logCount">-</b></span>
+        </div>
+      </div>
+
+      <!-- 4 张核心指标卡：整行占满，其余 7 项规模汇总在顶部条中 -->
       <div class="zf-grid zf-grid--4" id="metric-grid" style="margin-bottom:18px">
         <div class="zf-card zf-stat"><div class="zf-stat__icon"><i class="bi bi-people"></i></div>
           <div><p class="zf-stat__label">用户数</p><p class="zf-stat__value" data-stat="userCount">-</p></div></div>
@@ -27,22 +47,8 @@
           <div><p class="zf-stat__label">问答数</p><p class="zf-stat__value" data-stat="qaCount">-</p></div></div>
         <div class="zf-card zf-stat"><div class="zf-stat__icon"><i class="bi bi-file-earmark-check"></i></div>
           <div><p class="zf-stat__label">合同数</p><p class="zf-stat__value" data-stat="contractCount">-</p></div></div>
-        <div class="zf-card zf-stat"><div class="zf-stat__icon"><i class="bi bi-bank"></i></div>
-          <div><p class="zf-stat__label">推演数</p><p class="zf-stat__value" data-stat="courtCaseCount">-</p></div></div>
-        <div class="zf-card zf-stat"><div class="zf-stat__icon"><i class="bi bi-pencil-square"></i></div>
-          <div><p class="zf-stat__label">文书数</p><p class="zf-stat__value" data-stat="docCount">-</p></div></div>
-        <div class="zf-card zf-stat"><div class="zf-stat__icon"><i class="bi bi-collection"></i></div>
-          <div><p class="zf-stat__label">模板数</p><p class="zf-stat__value" data-stat="templateCount">-</p></div></div>
-        <div class="zf-card zf-stat"><div class="zf-stat__icon"><i class="bi bi-journal-text"></i></div>
-          <div><p class="zf-stat__label">文章数</p><p class="zf-stat__value" data-stat="articleCount">-</p></div></div>
-        <div class="zf-card zf-stat"><div class="zf-stat__icon"><i class="bi bi-book"></i></div>
-          <div><p class="zf-stat__label">法条数</p><p class="zf-stat__value" data-stat="lawCount">-</p></div></div>
-        <div class="zf-card zf-stat"><div class="zf-stat__icon"><i class="bi bi-patch-question"></i></div>
-          <div><p class="zf-stat__label">答题数</p><p class="zf-stat__value" data-stat="quizCount">-</p></div></div>
         <div class="zf-card zf-stat zf-stat--danger"><div class="zf-stat__icon"><i class="bi bi-exclamation-triangle"></i></div>
           <div><p class="zf-stat__label">风险点数</p><p class="zf-stat__value" data-stat="riskCount">-</p></div></div>
-        <div class="zf-card zf-stat zf-stat--ops"><div class="zf-stat__icon"><i class="bi bi-activity"></i></div>
-          <div><p class="zf-stat__label">日志数</p><p class="zf-stat__value" data-stat="logCount">-</p></div></div>
       </div>
 
       <!-- 趋势折线（含周期筛选） -->
@@ -105,30 +111,6 @@
         </div>
       </div>
 
-      <!-- 管理快捷入口：仅指向管理模块 -->
-      <div class="zf-card zf-card--plain" style="margin-bottom:18px">
-        <div class="zf-card__head"><div><h3 class="zf-card__title">管理快捷入口</h3>
-          <p class="zf-card__desc">快速跳转至各后台管理模块</p></div></div>
-        <div class="zf-grid zf-grid--4" id="quick-links">
-          <a class="zf-card zf-quick" href="users.html"><div class="zf-quick__icon"><i class="bi bi-people"></i></div>
-            <div><p class="zf-quick__title">用户管理</p><p class="zf-quick__desc">账号与角色</p></div></a>
-          <a class="zf-card zf-quick" href="qa.html"><div class="zf-quick__icon"><i class="bi bi-chat-square-text"></i></div>
-            <div><p class="zf-quick__title">问答管理</p><p class="zf-quick__desc">咨询与回答维护</p></div></a>
-          <a class="zf-card zf-quick" href="contracts.html"><div class="zf-quick__icon"><i class="bi bi-file-earmark-check"></i></div>
-            <div><p class="zf-quick__title">合同管理</p><p class="zf-quick__desc">审查与风险</p></div></a>
-          <a class="zf-card zf-quick" href="laws.html"><div class="zf-quick__icon"><i class="bi bi-book"></i></div>
-            <div><p class="zf-quick__title">法律管理</p><p class="zf-quick__desc">法律法规库</p></div></a>
-          <a class="zf-card zf-quick" href="knowledge.html"><div class="zf-quick__icon"><i class="bi bi-journal-text"></i></div>
-            <div><p class="zf-quick__title">文章管理</p><p class="zf-quick__desc">普法文章维护</p></div></a>
-          <a class="zf-card zf-quick" href="doc-templates.html"><div class="zf-quick__icon"><i class="bi bi-collection"></i></div>
-            <div><p class="zf-quick__title">模板管理</p><p class="zf-quick__desc">文书模板</p></div></a>
-          <a class="zf-card zf-quick" href="quiz.html"><div class="zf-quick__icon"><i class="bi bi-patch-question"></i></div>
-            <div><p class="zf-quick__title">题库管理</p><p class="zf-quick__desc">自测题维护</p></div></a>
-          <a class="zf-card zf-quick" href="logs.html"><div class="zf-quick__icon"><i class="bi bi-activity"></i></div>
-            <div><p class="zf-quick__title">日志监控</p><p class="zf-quick__desc">操作与接口</p></div></a>
-        </div>
-      </div>
-
       <div class="zf-admin-version">职小法 · 管理后台 v2.0</div>
     </section>
   </main>
@@ -137,8 +119,8 @@
 <script src="../vendor/jquery/jquery.min.js"></script>
 <script src="../vendor/bootstrap/bootstrap.bundle.min.js"></script>
 <script src="../vendor/echarts/echarts.min.js"></script>
-<script src="../js/common.js?v=20261021e"></script>
-<script src="admin-common.js?v=20261021e"></script>
+<script src="../js/common.js?v=20261228spj"></script>
+<script src="admin-common.js?v=20261228spj"></script>
 <script>
 /**
  * @file index.html —— 后台数据看板

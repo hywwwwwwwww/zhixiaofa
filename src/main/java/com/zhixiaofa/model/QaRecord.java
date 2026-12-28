@@ -23,6 +23,8 @@ public class QaRecord implements Serializable {
     private Long id;
     /** 提问用户ID */
     private Long userId;
+    /** 对话 ID：同一会话的多轮问答共享，用于上下文记忆 */
+    private String conversationId;
     /** 用户问题 */
     private String question;
     /** 系统回答 */
@@ -56,6 +58,14 @@ public class QaRecord implements Serializable {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public String getConversationId() {
+        return conversationId;
+    }
+
+    public void setConversationId(String conversationId) {
+        this.conversationId = conversationId;
     }
 
     public Long getUserId() {

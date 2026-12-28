@@ -101,6 +101,7 @@ class UserServiceImplRecoveryTest {
     @DisplayName("60 秒冷却期内重复请求被拒")
     void cooldown() {
         when(mailService.isConfigured()).thenReturn(true);
+        when(userDao.findByEmail(MAIL)).thenReturn(user(2L, 1));
         when(verifyCodeDao.countSince(eq(MAIL), anyString(), any(LocalDateTime.class))).thenReturn(1L);
         assertCode(ResultCode.VERIFY_CODE_SEND_TOO_FREQUENT, () -> service.sendPasswordResetCode(MAIL, IP));
         verify(verifyCodeDao, never()).insert(any());
@@ -110,6 +111,7 @@ class UserServiceImplRecoveryTest {
     @DisplayName("同一邮箱当日发满 5 条后被拒")
     void perEmailDailyQuota() {
         when(mailService.isConfigured()).thenReturn(true);
+        when(userDao.findByEmail(MAIL)).thenReturn(user(2L, 1));
         when(verifyCodeDao.countSince(eq(MAIL), anyString(), any(LocalDateTime.class))).thenReturn(0L, 5L);
         assertCode(ResultCode.VERIFY_CODE_SEND_TOO_FREQUENT, () -> service.sendPasswordResetCode(MAIL, IP));
         verify(verifyCodeDao, never()).insert(any());
@@ -119,6 +121,7 @@ class UserServiceImplRecoveryTest {
     @DisplayName("同一 IP 当日发满 10 条后被拒：挡住「换邮箱继续刷」")
     void perIpDailyQuota() {
         when(mailService.isConfigured()).thenReturn(true);
+        when(userDao.findByEmail(MAIL)).thenReturn(user(2L, 1));
         when(verifyCodeDao.countSince(eq(MAIL), anyString(), any(LocalDateTime.class))).thenReturn(0L);
         when(verifyCodeDao.countByIpSince(eq(IP), anyString(), any(LocalDateTime.class))).thenReturn(10L);
         assertCode(ResultCode.VERIFY_CODE_SEND_TOO_FREQUENT, () -> service.sendPasswordResetCode(MAIL, IP));
@@ -147,30 +150,30 @@ class UserServiceImplRecoveryTest {
     }
 
     @Test
-    @DisplayName("邮箱没绑账号：仍落库占配额，但不发信 —— 且方法正常返回，调用方给同一句提示")
-    void unknownEmailStillConsumesQuotaButSendsNothing() {
+    @DisplayName("邮箱没绑账号：明确报「未绑定任何账号」，不落库不发信")
+    void unknownEmailReportsNotBound() {
         when(mailService.isConfigured()).thenReturn(true);
-        when(verifyCodeDao.countSince(eq(MAIL), anyString(), any(LocalDateTime.class))).thenReturn(0L);
-        when(verifyCodeDao.countByIpSince(eq(IP), anyString(), any(LocalDateTime.class))).thenReturn(0L);
         when(userDao.findByEmail(MAIL)).thenReturn(null);
-        when(verifyCodeDao.insert(any())).thenReturn(77L);
 
-        assertDoesNotThrow(() -> service.sendPasswordResetCode(MAIL, IP));
-
+        BizException e = assertThrows(BizException.class,
+                () -> service.sendPasswordResetCode(MAIL, IP));
+        assertEquals(ResultCode.USER_NOT_FOUND.getCode(), e.getCode());
+        assertTrue(e.getMessage().contains("未绑定任何账号"), "实际提示: " + e.getMessage());
+        verify(verifyCodeDao, never()).insert(any());
         verify(mailService, never()).sendPasswordResetCode(anyString(), anyString(), anyInt());
-        verify(verifyCodeDao).markUsed(77L);
     }
 
     @Test
-    @DisplayName("邮箱绑到已禁用账号：同上，不发信、正常返回")
-    void disabledAccountSendsNothing() {
+    @DisplayName("邮箱绑到已禁用账号：明确报账号被禁用，不落库不发信")
+    void disabledAccountReportsDisabled() {
         when(mailService.isConfigured()).thenReturn(true);
-        when(verifyCodeDao.countSince(eq(MAIL), anyString(), any(LocalDateTime.class))).thenReturn(0L);
-        when(verifyCodeDao.countByIpSince(eq(IP), anyString(), any(LocalDateTime.class))).thenReturn(0L);
         when(userDao.findByEmail(MAIL)).thenReturn(user(2L, 0));
-        when(verifyCodeDao.insert(any())).thenReturn(77L);
 
-        assertDoesNotThrow(() -> service.sendPasswordResetCode(MAIL, IP));
+        BizException e = assertThrows(BizException.class,
+                () -> service.sendPasswordResetCode(MAIL, IP));
+        assertEquals(ResultCode.ACCOUNT_DISABLED.getCode(), e.getCode());
+        assertTrue(e.getMessage().contains("已被禁用"), "实际提示: " + e.getMessage());
+        verify(verifyCodeDao, never()).insert(any());
         verify(mailService, never()).sendPasswordResetCode(anyString(), anyString(), anyInt());
     }
 

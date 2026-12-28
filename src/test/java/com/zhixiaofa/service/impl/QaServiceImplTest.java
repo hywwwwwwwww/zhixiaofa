@@ -64,10 +64,10 @@ class QaServiceImplTest {
     @Test
     @DisplayName("分类推断：按关键词自动归类")
     void inferCategory() {
-        assertEquals("工资报酬", service.inferCategory("老板拖欠工资两个月了怎么办"));
-        assertEquals("解除终止", service.inferCategory("试用期被辞退有补偿吗"));
+        assertEquals("劳动报酬", service.inferCategory("老板拖欠工资两个月了怎么办"));
+        assertEquals("解除与终止", service.inferCategory("试用期被辞退有补偿吗"));
         assertEquals("社会保险", service.inferCategory("公司不给我缴社保"));
-        assertEquals("竞业限制", service.inferCategory("签了竞业协议但没有补偿"));
+        assertEquals("保密与竞业限制", service.inferCategory("签了竞业协议但没有补偿"));
         assertEquals("劳动合同", service.inferCategory("入职一个月还没签合同"));
         assertEquals("其他", service.inferCategory("随便问个问题"));
     }
@@ -80,6 +80,16 @@ class QaServiceImplTest {
         assertTrue(kws.size() <= 8, "关键词数量应受上限约束，避免检索次数失控");
         assertTrue(kws.stream().anyMatch(k -> k.contains("拖欠") || k.contains("工资")),
                 "应包含能命中法条的词，实际: " + kws);
+    }
+
+    @Test
+    @DisplayName("召回加权词：提取问题中的领域锚点词")
+    void boostTerms() {
+        List<String> terms = service.boostTerms("周末加班和法定节假日加班的加班费怎么算？");
+        assertTrue(terms.contains("加班费"), "应包含加班费: " + terms);
+        assertTrue(terms.contains("节假日"), "应包含节假日: " + terms);
+        assertTrue(service.boostTerms("入职两个月没签劳动合同能要二倍工资吗").contains("劳动合同"));
+        assertTrue(service.boostTerms("随便聊聊").isEmpty());
     }
 
     @Test

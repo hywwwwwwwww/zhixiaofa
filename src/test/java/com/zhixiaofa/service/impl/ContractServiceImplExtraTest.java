@@ -65,7 +65,7 @@ class ContractServiceImplExtraTest {
         assertEquals(0, service.page(null, null, null, 1, 10).getTotal());
 
         when(contractDao.countByCondition(any(), any(), any())).thenReturn(4L);
-        when(contractDao.findByCondition(any(), any(), any(), anyInt(), anyInt()))
+        when(contractDao.findByCondition(any(), any(), any(), anyInt(), anyInt(), any(), any()))
                 .thenReturn(List.of(contract(1L, 1L)));
         assertEquals(4, service.page(null, null, null, 1, 10).getTotal());
     }

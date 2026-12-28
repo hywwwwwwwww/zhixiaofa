@@ -55,6 +55,8 @@
    */
   ZF.request = function (url, method, data, opts) {
     opts = opts || {};
+    // 记录发起请求时的页面代号：站内无刷新切换后，旧页面迟到的响应一律丢弃
+    var pageGen = ZF._pageGen || 0;
     return new Promise(function (resolve, reject) {
       var settings = {
         url: API_BASE + url,
@@ -75,6 +77,10 @@
         $('body').css('cursor', '');
       };
       settings.success = function (res) {
+        if (pageGen !== (ZF._pageGen || 0)) {
+          reject({ code: -2, message: 'stale' });
+          return;
+        }
         if (res && res.code === CODE_SUCCESS) {
           resolve(res.data);
           return;
@@ -92,15 +98,25 @@
         reject(res || { code: -1, message: msg });
       };
       settings.error = function (xhr) {
+        if (pageGen !== (ZF._pageGen || 0)) {
+          reject({ code: -2, message: 'stale' });
+          return;
+        }
         var msg = '网络异常，请稍后重试';
+        var unauthorized = !!(xhr && (xhr.status === 401
+          || (xhr.responseJSON && xhr.responseJSON.code === CODE_UNAUTHORIZED)));
         if (xhr && xhr.responseJSON && xhr.responseJSON.message) {
           msg = xhr.responseJSON.message;
         } else if (xhr && xhr.status === 401) {
           msg = '请先登录';
-          setTimeout(function () { ZF.redirectLogin(); }, 900);
         }
         if (!opts.silent) {
           ZF.toast(msg, 'error');
+        }
+        // 任何 401（带 JSON 响应体也一样）都跳登录页 —— 之前这里有 responseJSON 时不跳，
+        // 会话过期后点「退出」等操作就表现为「点了没反应」
+        if (unauthorized) {
+          setTimeout(function () { ZF.redirectLogin(); }, 900);
         }
         reject({ code: xhr && xhr.status, message: msg });
       };
@@ -192,9 +208,22 @@
    */
   ZF.logout = function (confirmText) {
     function doLogout() {
-      return ZF.post('/auth/logout', null, { silent: true }).then(function () {
+      // 退出成功 → 清本地状态回登录页；
+      // 失败时让 ZF.request 统一 toast（网络异常 / 登录已失效）—— 401 还会自动跳登录页，
+      // 不会再出现「点了没反应」。只有会话真的失效时才需要回登录页；网络异常时服务端会话仍在，
+      // 强行跳 login.html 会被「已登录自动进首页」再弹回来，反而像退出失败。
+      function finish() {
         ZF.clearUserCache();
+        // 退出即结束这次会话：清掉可能残留的来源记录，下次登录从首页开始
+        try {
+          window.sessionStorage.removeItem('zf_redirect');
+        } catch (e) {
+          // 隐私模式下 sessionStorage 不可用，忽略
+        }
         window.location.href = CTX + '/login.html';
+      }
+      return ZF.post('/auth/logout', null, { silent: false }).then(finish, function () {
+        /* 失败提示已由 ZF.request 弹出；401 由 ZF.request 统一跳登录 */
       });
     }
     var ask = null;
@@ -215,7 +244,7 @@
     return doLogout();
   };
 
-  /** 记录来源页，登录后跳回 */
+  /** 记录来源页（仅留作排查；登录成功后不再回跳来源页，一律按角色进首页） */
   ZF.setRedirect = function () {
     try {
       window.sessionStorage.setItem('zf_redirect', window.location.href);
@@ -224,18 +253,19 @@
     }
   };
 
-  /** 登录成功后跳回来源页或默认首页 */
+  /** 登录失效 / 未登录：清掉来源记录并跳登录页；已经在登录页时不再跳，避免反复刷新 */
   ZF.redirectLogin = function () {
-    var target = null;
     try {
-      target = window.sessionStorage.getItem('zf_redirect');
-      if (target) {
-        window.sessionStorage.removeItem('zf_redirect');
-      }
+      window.sessionStorage.removeItem('zf_redirect');
     } catch (e) {
-      target = null;
+      // 隐私模式下 sessionStorage 不可用，忽略
     }
-    window.location.href = target || (CTX + '/login.html');
+    // 登录页自身会在加载时校验 /auth/me（未登录必然 401），如果还往 login.html 跳
+    // 就会「刷新 → 401 → 再刷新」无限循环，所以已经在登录页直接返回
+    if (window.location.pathname === CTX + '/login.html') {
+      return;
+    }
+    window.location.href = CTX + '/login.html';
   };
   /**
    * 登录后的落点：管理员进后台管理，普通用户进前台首页。
@@ -250,22 +280,21 @@
   };
 
   /**
-   * 登录 / 注册成功后的跳转：
-   * 优先回到被登录守卫拦下的原地址（zf_redirect），否则按角色进对应首页。
+   * 登录 / 注册成功后的跳转：一律按角色进对应首页
+   * （普通用户 → 前台首页，管理员 → 后台首页）。
+   *
+   * <p>不回跳到登录前所在的页面：每次重新登录都从首页开始，避免会话过期后
+   * 登录完又落回某个内页（也顺带清掉可能残留的 zf_redirect）。</p>
    *
    * @param {Object} user 登录接口返回的用户对象
    */
   ZF.goAfterLogin = function (user) {
-    var target = null;
     try {
-      target = window.sessionStorage.getItem('zf_redirect');
-      if (target) {
-        window.sessionStorage.removeItem('zf_redirect');
-      }
+      window.sessionStorage.removeItem('zf_redirect');
     } catch (e) {
-      target = null;
+      // 隐私模式下 sessionStorage 不可用，忽略
     }
-    window.location.href = target || ZF.homeFor(user);
+    window.location.href = ZF.homeFor(user);
   };
 
   /* ==================================================================
@@ -336,14 +365,21 @@
         '</div></div></div></div>');
 
       $host.find('.modal-title').text(opts.title || '请确认');
-      $host.find('.modal-body').html(
-        String(message === null || message === undefined ? '' : message).replace(/\n/g, '<br>')
+      // 纯文本渲染（不用 .html）：调用方可能把用户可控内容拼进文案（昵称、上传文件名等），
+      // 统一按文本展示；换行由 `.zf-confirm .modal-body { white-space: pre-line }` 负责
+      $host.find('.modal-body').text(
+        String(message === null || message === undefined ? '' : message)
       );
       $host.find('[data-act=cancel]').text(opts.cancelText || '取消');
-      var $ok = $host.find('[data-act=ok]').text(opts.okText || '确定');
-      if (opts.danger) {
-        // 危险操作：确定按钮给朱色（主题里朱只用于风险/警示/删除）
+      // 自动识别“删除/清空”文案：现有调用点无需逐个改，确定按钮自动变朱色且文案写明动作
+      var msgText = String(message || '');
+      var isDanger = opts.danger === true ||
+        (opts.danger !== false && /删除|清空/.test(msgText + ' ' + (opts.title || '')));
+      var defaultOkText = isDanger ? (/清空/.test(msgText) ? '确认清空' : '确认删除') : '确定';
+      var $ok = $host.find('[data-act=ok]').text(opts.okText || defaultOkText);
+      if (isDanger) {
         $ok.removeClass('zf-btn--primary').addClass('zf-btn--danger');
+        if (!opts.title) { $host.find('.modal-title').text('请确认操作'); }
       }
 
       $('body').append($host);
@@ -681,8 +717,65 @@
     { key: 'contract', text: '合同智能审查', icon: 'bi-file-earmark-check', href: '/pages/contract-review.html' },
     { key: 'doc', text: '法律文书起草', icon: 'bi-pencil-square', href: '/pages/doc-drafting.html' },
     { key: 'knowledge', text: '普法知识广场', icon: 'bi-journal-text', href: '/pages/knowledge.html' },
+    { key: 'law', text: '法律法规库', icon: 'bi-book', href: '/pages/law-library.html' },
     { key: 'profile', text: '个人中心', icon: 'bi-person-circle', href: '/pages/profile.html' }
   ];
+
+  /**
+   * 窄屏侧边栏抽屉：汉堡按钮展开/收起，点遮罩 / 点导航项 / 按 Esc 关闭。
+   *
+   * <p>≤1100px 时 CSS 把侧栏移出屏外，如果页面不提供入口，平板 / 小屏笔记本 /
+   * 半屏窗口下的用户会彻底失去导航。按钮与遮罩的样式早已在 app.css 就位，
+   * 这里补齐 DOM（renderTopbar 的汉堡按钮、renderSidebar 的遮罩）与交互。</p>
+   */
+  function bindSidebarDrawer() {
+    var $sidebar = $('.zf-sidebar');
+    var $scrim = $('.zf-sidebar__scrim');
+
+    function setOpen(open) {
+      $sidebar.toggleClass('zf-sidebar--open', open);
+      $scrim.toggleClass('zf-sidebar__scrim--show', open);
+      $('#zf-sidebar-toggle')
+        .attr('aria-expanded', open ? 'true' : 'false')
+        .attr('aria-label', open ? '收起导航' : '展开导航')
+        .attr('title', open ? '收起导航' : '展开导航');
+    }
+
+    function close() {
+      setOpen(false);
+    }
+
+    $(document).off('.zfdrawer')
+      .on('click.zfdrawer', '#zf-sidebar-toggle', function () {
+        setOpen(!$sidebar.hasClass('zf-sidebar--open'));
+      })
+      .on('click.zfdrawer', '.zf-sidebar__scrim', close)
+      .on('click.zfdrawer', '.zf-sidebar .zf-nav', close)
+      .on('keydown.zfdrawer', function (e) {
+        if (e.key === 'Escape' || e.keyCode === 27) {
+          close();
+        }
+      });
+
+    // 抽屉打开时把窗口拉宽回桌面布局：必须收掉遮罩，否则遮罩仍盖在内容上
+    $(window).off('resize.zfdrawer').on('resize.zfdrawer', function () {
+      if (window.innerWidth > 1100) {
+        close();
+      }
+    });
+  }
+
+  /**
+   * 更新侧栏当前项高亮（不重建侧栏 DOM，供站内无刷新切换复用）。
+   * @param {string} activeKey 当前页面的导航 key
+   */
+  ZF.updateSidebarActive = function (activeKey) {
+    var $navs = $('.zf-sidebar .zf-nav');
+    $navs.removeClass('zf-nav--active');
+    if (activeKey) {
+      $navs.filter('[data-nav-key="' + activeKey + '"]').addClass('zf-nav--active');
+    }
+  };
 
   /**
    * 渲染共享侧边栏。
@@ -692,9 +785,11 @@
 
   ZF.renderSidebar = function (activeKey, user) {
     if ($('.zf-sidebar').length) {
+      // 站内无刷新切换时侧栏常驻，只移动当前项高亮，不重建 DOM
+      ZF.updateSidebarActive(activeKey);
       return;
     }
-    var html = ['<aside class="zf-sidebar">'];
+    var html = ['<aside class="zf-sidebar" id="zf-sidebar">'];
     html.push('<div class="zf-sidebar__brand">');
     html.push('<div class="zf-sidebar__mark"><img src="' + CTX + '/favicon.svg?v=20261021c" alt="" width="40" height="40"></div>');
     html.push('<div><h1 class="zf-sidebar__name">职小法</h1>');
@@ -703,7 +798,8 @@
     html.push('<nav class="zf-sidebar__nav">');
     NAV.forEach(function (item) {
       html.push('<a class="zf-nav' + (item.key === activeKey ? ' zf-nav--active' : '') +
-        '" href="' + CTX + item.href + '"><i class="bi ' + item.icon + ' zf-nav__icon"></i>' +
+        '" data-nav-key="' + item.key + '" href="' + CTX + item.href + '">' +
+        '<i class="bi ' + item.icon + ' zf-nav__icon"></i>' +
         ZF.escape(item.text) + '</a>');
     });
     if (user && user.role === 'ADMIN') {
@@ -718,6 +814,12 @@
     // 按「每个元素只干一件事」的原则整块移除。
     html.push('</aside>');
     $('.zf-app').prepend(html.join(''));
+
+    // 窄屏抽屉遮罩（与管理端一致）：点击遮罩关闭侧边栏
+    if (!$('.zf-sidebar__scrim').length) {
+      $('.zf-app').append('<div class="zf-sidebar__scrim"></div>');
+    }
+    bindSidebarDrawer();
   };
 
   /**
@@ -731,6 +833,10 @@
       return;
     }
     $top.html(
+      // 汉堡按钮：仅窄屏显示（CSS 控制），展开侧边栏抽屉
+      '<button class="zf-topbar__menu" id="zf-sidebar-toggle" type="button" ' +
+      'aria-label="展开导航" aria-controls="zf-sidebar" aria-expanded="false" ' +
+      'title="展开导航"><i class="bi bi-list"></i></button>' +
       '<div><h2 class="zf-topbar__title">' + ZF.escape(conf.title || '') + '</h2>' +
       (conf.sub ? '<p class="zf-topbar__sub">' + ZF.escape(conf.sub) + '</p>' : '') + '</div>' +
       '<div class="zf-topbar__spacer"></div>' +
@@ -770,10 +876,16 @@
    */
   ZF.btnLoading = function ($btn, loading, text) {
     if (loading) {
-      $btn.data('origin', $btn.html()).prop('disabled', true)
+      // 只在「从非加载态进入加载态」时记录原始文案：加载期间再次调用（如「启动中…」→「同步中…」、
+      // 轮询中反复刷新文案）不能把加载态 HTML 覆盖进 origin，否则恢复时按钮会卡在「转圈 + 同步中…」。
+      if ($btn.data('loading') !== true) {
+        $btn.data('origin', $btn.html());
+      }
+      $btn.data('loading', true).prop('disabled', true)
         .html('<span class="spinner-border spinner-border-sm"></span>' + (text || '处理中…'));
     } else {
-      $btn.prop('disabled', false).html($btn.data('origin') || $btn.html());
+      $btn.data('loading', false).prop('disabled', false)
+        .html($btn.data('origin') || $btn.html());
     }
   };
 
@@ -1047,6 +1159,329 @@
       new window.bootstrap.Modal($m[0]).show();
     }
   };
+
+  /* ==================================================================
+   *  站内无刷新切换（SPA 式局部切换）
+   *
+   *  背景：每个功能页都是独立 HTML（支持深链、每页独立脚本），点侧栏原本每次都整页
+   *  重新加载：文档重新请求 → 脚本重新执行 → 侧栏由 JS 重新注入，观感就是「闪一下」。
+   *  做法：拦截站内 .html 链接，fetch 目标页 HTML 后只替换 body（同类型外壳的侧栏
+   *  与遮罩 DOM 原样保留不重建），再按顺序补加载缺失的外链脚本、执行内联脚本，
+   *  并用 history.pushState 更新地址栏，支持后退 / 前进。
+   *
+   *  约束与清理：各页留在 document / window 上的委托事件、定时器、原生监听需要
+   *  在离页时释放 —— 页面脚本通过 ZF.onPageLeave(fn) 登记；ZF.request 会按页面
+   *  代号丢弃旧页面迟到的响应。登录页 / 根入口页不启用本机制。
+   * ================================================================== */
+
+  /** 离开当前页面时要执行的清理函数 */
+  var pageCleanups = [];
+
+  /** 页面代号：每次切换递增，ZF.request 用它丢弃旧页面的迟到响应 */
+  ZF._pageGen = 0;
+
+  /**
+   * 登记「离开当前页面」时的清理动作（定时器、原生监听、委托事件、图表实例等）。
+   * @param {Function} fn 清理函数
+   */
+  ZF.onPageLeave = function (fn) {
+    if (typeof fn === 'function') { pageCleanups.push(fn); }
+  };
+
+  /** 依次执行并清空本页登记的清理函数（单个失败不影响其余） */
+  function runPageCleanups() {
+    var list = pageCleanups;
+    pageCleanups = [];
+    for (var i = 0; i < list.length; i++) {
+      try { list[i](); } catch (e) { /* 清理失败不阻断切换 */ }
+    }
+  }
+
+  /** 已加载过的外链脚本（绝对地址 → true），切页时同名脚本不重复加载 */
+  var loadedScripts = {};
+
+  /** 把相对地址解析为绝对地址 */
+  function toAbsUrl(u, base) {
+    try { return new URL(u, base || window.location.href).href; } catch (e) { return ''; }
+  }
+
+  /** 首屏文档里已有的外链脚本登记为已加载 */
+  (function () {
+    if (!document.querySelectorAll) { return; }
+    var ss = document.querySelectorAll('script[src]');
+    for (var i = 0; i < ss.length; i++) {
+      var u = toAbsUrl(ss[i].getAttribute('src'));
+      if (u) { loadedScripts[u] = true; }
+    }
+  })();
+
+  /**
+   * 补齐目标页 head 里有、当前文档还没有的样式表（如后台表格页的 bootstrap-table.min.css）。
+   * @param {Document} doc 目标页解析结果
+   * @param {string} baseUrl 目标页绝对地址
+   */
+  function ensureStyles(doc, baseUrl) {
+    var links = doc.querySelectorAll('link[rel="stylesheet"]');
+    for (var i = 0; i < links.length; i++) {
+      var abs = toAbsUrl(links[i].getAttribute('href') || '', baseUrl);
+      if (!abs) { continue; }
+      var exist = false;
+      var cur = document.head.querySelectorAll('link[rel="stylesheet"]');
+      for (var j = 0; j < cur.length; j++) {
+        if (cur[j].href === abs) { exist = true; break; }
+      }
+      if (!exist) {
+        var nl = document.createElement('link');
+        nl.rel = 'stylesheet';
+        nl.href = abs;
+        document.head.appendChild(nl);
+      }
+    }
+    // 目标页 <head> 里的内联 <style>（如法律法规库双栏阅读器、文书起草 AI 工作台）：
+    // 无刷新切页只替换 body，不会带入目标页的 <style>，此前会导致整页变裸样式。
+    // 先移除上一页由 SPA 注入的样式，再按原样注入目标页的每一块 <style>（各页样式均带专属前缀，互不影响）。
+    var oldInline = document.head.querySelectorAll('style[data-zf-page-style]');
+    for (var k = 0; k < oldInline.length; k++) {
+      if (oldInline[k].parentNode) { oldInline[k].parentNode.removeChild(oldInline[k]); }
+    }
+    var inlineStyles = doc.querySelectorAll('style');
+    for (var m = 0; m < inlineStyles.length; m++) {
+      var cssText = inlineStyles[m].textContent || '';
+      if (!$.trim(cssText)) { continue; }
+      var ns = document.createElement('style');
+      ns.setAttribute('data-zf-page-style', '1');
+      ns.textContent = cssText;
+      document.head.appendChild(ns);
+    }
+  }
+
+  /** 地址去掉 #hash 部分 */
+  function stripHash(u) {
+    var i = u.indexOf('#');
+    return i >= 0 ? u.substring(0, i) : u;
+  }
+
+  /**
+   * 按顺序执行目标页的脚本：外链脚本缺什么补什么（已加载的跳过、按序等待加载完成），
+   * 内联脚本逐个插入文档执行（innerHTML 写入的脚本不会自动执行）。
+   * @param {Array<{src: string, code: string}>} list 脚本清单
+   * @param {Function} done 全部执行完回调
+   */
+  function runScripts(list, done) {
+    var i = 0;
+    function next() {
+      if (i >= list.length) { done(); return; }
+      var item = list[i++];
+      if (item.src) {
+        if (loadedScripts[item.src]) { next(); return; }
+        var s = document.createElement('script');
+        s.src = item.src;
+        s.onload = function () { loadedScripts[item.src] = true; next(); };
+        s.onerror = function () { next(); };
+        document.head.appendChild(s);
+        return;
+      }
+      try {
+        var inline = document.createElement('script');
+        inline.text = item.code;
+        (document.body || document.head).appendChild(inline);
+        if (inline.parentNode) { inline.parentNode.removeChild(inline); }
+      } catch (e) {
+        if (window.console && console.error) { console.error('[ZF] 页面脚本执行失败', e); }
+      }
+      next();
+    }
+    next();
+  }
+
+  /** 导航序号：快速连点时只让最后一次生效 */
+  var navSeq = 0;
+  /** 最近一次加载完成的完整地址（含 hash），用于识别 popstate 里「只改 hash」 */
+  var currentURL = window.location.href;
+
+  /**
+   * 把抓取到的新页面 HTML 应用到当前文档。
+   * @param {string} html 目标页 HTML
+   * @param {string} target 目标页绝对地址
+   * @param {string} mode push | replace | pop
+   * @param {number|null} restoreScroll 后退 / 前进时要恢复的滚动位置
+   * @returns {boolean} false 表示目标页结构不符，由调用方退回整页跳转
+   */
+  function applyPage(html, target, mode, restoreScroll) {
+    var doc;
+    try { doc = new DOMParser().parseFromString(html, 'text/html'); } catch (e) { doc = null; }
+    if (!doc || !doc.body || !doc.querySelector('.zf-app .zf-main')) { return false; }
+
+    var targetAdmin = /(^|\s)zf-admin-page(\s|$)/.test(doc.body.className || '');
+
+    // 旧页面清理（定时器 / 原生监听 / 委托事件 / 图表与表格实例），并让旧请求作废
+    runPageCleanups();
+    ZF._pageGen = (ZF._pageGen || 0) + 1;
+
+    // 外壳：同为用户端或同为管理端时，侧栏与遮罩 DOM 原样保留，只换内容与顶栏
+    // 用户端侧栏带 id、管理端侧栏没有 id，统一按类名取
+    var oldSidebar = document.querySelector('.zf-sidebar');
+    var oldScrim = document.querySelector('.zf-sidebar__scrim');
+    var oldIsAdmin = !!(oldSidebar && /(^|\s)zf-admin-sidebar(\s|$)/.test(oldSidebar.className || ''));
+    var keepSidebar = !!oldSidebar && oldIsAdmin === targetAdmin;
+    function tidyCls(el, dropCls) {
+      if (!el) { return; }
+      var cs = (' ' + (el.className || '') + ' ').replace(' ' + dropCls + ' ', ' ');
+      el.className = $.trim(cs.replace(/\s+/g, ' '));
+      if (el.parentNode) { el.parentNode.removeChild(el); }
+    }
+    tidyCls(oldSidebar, 'zf-sidebar--open');
+    tidyCls(oldScrim, 'zf-sidebar__scrim--show');
+    if (!keepSidebar) { oldSidebar = null; oldScrim = null; }
+
+    // 样式表补齐（如后台表格页样式）
+    ensureStyles(doc, target);
+
+    // 取出目标页脚本：innerHTML 写入的脚本不会执行，需按顺序手动执行
+    var scripts = [];
+    var scriptNodes = doc.body.querySelectorAll('script');
+    for (var i = 0; i < scriptNodes.length; i++) {
+      var sc = scriptNodes[i];
+      var srcAttr = sc.getAttribute('src');
+      if (srcAttr) {
+        scripts.push({ src: toAbsUrl(srcAttr, target) });
+      } else {
+        scripts.push({ code: sc.textContent || sc.text || '' });
+      }
+      sc.parentNode.removeChild(sc);
+    }
+
+    // 替换标题、body 类名（用户端 / 管理端外壳）与内容
+    document.title = doc.title || document.title;
+    document.body.setAttribute('class', doc.body.getAttribute('class') || '');
+    document.body.removeAttribute('style');
+    document.body.innerHTML = doc.body.innerHTML;
+
+    // 外壳归位：同一侧栏节点重新挂回新的 .zf-app 首位，DOM 与 jQuery 数据都不丢
+    var app = document.querySelector('.zf-app');
+    if (keepSidebar && app && oldSidebar) {
+      app.insertBefore(oldSidebar, app.firstChild);
+      if (oldScrim) { app.appendChild(oldScrim); }
+    }
+
+    // 先更新地址栏再执行脚本：脚本里读取 location.search / hash 拿到的才是目标页的值
+    if (mode === 'push') {
+      try { history.pushState({ zfSpa: true, scrollY: 0 }, '', target); } catch (e) { /* 忽略 */ }
+    } else if (mode === 'replace') {
+      try { history.replaceState({ zfSpa: true, scrollY: 0 }, '', target); } catch (e) { /* 忽略 */ }
+    }
+    currentURL = window.location.href;
+    window.scrollTo(0, 0);
+
+    runScripts(scripts, function () {
+      if (ZF.adminProgress) { try { ZF.adminProgress.done(); } catch (e) { /* 忽略 */ } }
+      if (typeof restoreScroll === 'number' && restoreScroll > 0) {
+        setTimeout(function () { window.scrollTo(0, restoreScroll); }, 0);
+        return;
+      }
+      if (window.location.hash) {
+        var id = window.location.hash.substring(1);
+        try { id = decodeURIComponent(id); } catch (e2) { /* 保持原样 */ }
+        var el = document.getElementById(id);
+        if (el && el.scrollIntoView) { el.scrollIntoView(); }
+      }
+    });
+    return true;
+  }
+
+  /**
+   * 站内无刷新切换：抓取目标页 HTML 后应用；结构不符或请求失败退回浏览器整页跳转。
+   * @param {string} target 目标页绝对地址
+   * @param {string} mode push | replace | pop
+   * @param {number|null} restoreScroll 后退 / 前进时要恢复的滚动位置
+   */
+  function spaLoad(target, mode, restoreScroll) {
+    var seq = ++navSeq;
+    if (ZF.adminProgress) { try { ZF.adminProgress.start(); } catch (e) { /* 忽略 */ } }
+    $.ajax({ url: target, type: 'GET', dataType: 'text', cache: true })
+      .done(function (html) {
+        if (seq !== navSeq) { return; }
+        var ok = applyPage(html, target, mode, restoreScroll);
+        if (!ok) { window.location.href = target; }
+      })
+      .fail(function () {
+        if (seq !== navSeq) { return; }
+        window.location.href = target;
+      });
+  }
+
+  /** 是否启用无刷新切换：只有带共享外壳的内页才启用（登录页 / 根入口页不启用） */
+  var spaEnabled = !!(window.history && window.history.pushState && document.querySelector('.zf-app'));
+
+  /**
+   * 点击站内链接：同源 .html 页面改为无刷新切换；
+   * 登录页 / 外链 / 新窗口 / 下载 / 纯 hash 链接保持浏览器原生行为。
+   * @param {jQuery.Event} e 点击事件
+   */
+  function onSpaClick(e) {
+    if (!spaEnabled || e.isDefaultPrevented()) { return; }
+    if (e.which && e.which !== 1) { return; }
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) { return; }
+    var a = e.currentTarget;
+    if (a.target && a.target !== '_self') { return; }
+    if (a.hasAttribute('download') || a.getAttribute('data-no-spa') !== null) { return; }
+    var href = a.getAttribute('href') || '';
+    if (!href || href.charAt(0) === '#' || /^javascript:/i.test(href) || /^mailto:/i.test(href)) { return; }
+    var url;
+    try { url = new URL(a.href, window.location.href); } catch (err) { return; }
+    if (url.origin !== window.location.origin) { return; }
+    if (url.pathname.indexOf(CTX + '/') !== 0) { return; }
+    if (!/\.html$/i.test(url.pathname)) { return; }
+    // 登录页与站点根入口仍整页加载
+    if (url.pathname === CTX + '/login.html' || url.pathname === CTX + '/index.html') { return; }
+    // 当前页：仅 hash 不同交给浏览器原生锚点跳转；完全同址则不再整页重载
+    if (url.pathname === window.location.pathname && url.search === window.location.search) {
+      if (url.hash === window.location.hash) { e.preventDefault(); }
+      return;
+    }
+    e.preventDefault();
+    // 记下当前滚动位置，供后退 / 前进时恢复
+    try {
+      history.replaceState({ zfSpa: true, scrollY: window.scrollY || 0 }, '', window.location.href);
+    } catch (err2) { /* 忽略 */ }
+    spaLoad(url.href, 'push', null);
+  }
+
+  /**
+   * 程序化站内跳转：启用无刷新切换时走 SPA 加载，否则退回整页跳转。
+   * 供按钮脚本（如问答「据此起草」）代替直接改 window.location.href。
+   * @param {string} url 站内地址
+   */
+  ZF.go = function (url) {
+    var u;
+    try { u = new URL(url, window.location.href); } catch (e) { window.location.href = url; return; }
+    var canSpa = spaEnabled && u.origin === window.location.origin &&
+      /\.html$/i.test(u.pathname) &&
+      u.pathname !== CTX + '/login.html' && u.pathname !== CTX + '/index.html';
+    if (!canSpa) { window.location.href = url; return; }
+    try {
+      history.replaceState({ zfSpa: true, scrollY: window.scrollY || 0 }, '', window.location.href);
+    } catch (e2) { /* 忽略 */ }
+    spaLoad(u.href, 'push', null);
+  };
+
+  if (spaEnabled) {
+    try {
+      history.replaceState({ zfSpa: true, scrollY: window.scrollY || 0 }, '', window.location.href);
+    } catch (e3) { /* 忽略 */ }
+    $(document).on('click.zfspa', 'a[href]', onSpaClick);
+    window.addEventListener('popstate', function (e) {
+      var here = window.location.href;
+      // 只改了 hash：浏览器已处理锚点定位，无需重新加载
+      if (stripHash(here) === stripHash(currentURL)) {
+        currentURL = here;
+        return;
+      }
+      var st = e.state || {};
+      var scroll = (st.zfSpa && typeof st.scrollY === 'number') ? st.scrollY : null;
+      spaLoad(here, 'pop', scroll);
+    });
+  }
 
   window.ZF = ZF;
 })(window, jQuery);

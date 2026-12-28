@@ -36,7 +36,7 @@ public class LawArticle implements Serializable {
     private String keywords;
     /** 生效日期 */
     private LocalDate effectiveDate;
-    /** 数据来源：manual=手工录入；flk_npc=国家法律法规数据库自动同步 */
+    /** 数据来源：manual=后台手工录入；manual_enrich=人工精编（主题标题/关键词+官方正文）；flk_npc=国家法律法规数据库自动同步；doc_import=官方文档导入 */
     private String source;
     /** 来源侧唯一标识（国家法律法规数据库的 bbbs，用于去重/增量更新） */
     private String sourceId;

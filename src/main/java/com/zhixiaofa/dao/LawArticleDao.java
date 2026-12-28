@@ -72,6 +72,20 @@ public interface LawArticleDao {
     java.util.List<LawArticle> findByCondition(String keyword, String category, String lawName, int offset, int limit);
 
     /**
+     * 问答召回：整句全文检索，并对「标题 / 关键词命中领域词」的条文加权排序。
+     *
+     * <p>与 {@link #findByCondition} 的区别：后者是后台检索（按相关度即可），
+     * 这里额外把问题中的领域词（试用期、加班费、辞退…）在 {@code title} / {@code keywords}
+     * 出现过的条文加 30 分，避免正文高频出现泛词的长条文抢占前排。</p>
+     *
+     * @param questionText 清洗后的整句问题（已去标点空白）
+     * @param boostTerms   需要加权的领域词（可为空）
+     * @param limit        返回条数
+     * @return 按相关度倒序的法条列表
+     */
+    java.util.List<LawArticle> searchByQuestion(String questionText, java.util.List<String> boostTerms, int limit);
+
+    /**
      * 法条条件计数
      *
      * @param keyword 关键词
@@ -80,6 +94,25 @@ public interface LawArticleDao {
      * @return 命中条数
      */
     long countByCondition(String keyword, String category, String lawName);
+
+    /**
+     * 按条号精确检索（如「第三十八条」），可选法规名筛选；供用户输入「38 条 / 第38条」时定位到具体条文。
+     */
+    java.util.List<LawArticle> findByArticleNo(String lawName, String articleNo, int offset, int limit);
+
+    /** 条号精确检索计数 */
+    long countByArticleNo(String lawName, String articleNo);
+
+    /**
+     * 关联条文候选：同一法规内按全文相关度检索（可选让「正文含主题词」的条文优先）。
+     *
+     * @param lawName    法规名称（只在同一部法律内推荐）
+     * @param excludeId  当前条文 id（排除自身）
+     * @param queryText  查询串（当前条文的业务关键词 + 标题）
+     * @param topicToken 首要主题词（命中正文者优先，可为空）
+     * @param limit      返回条数上限
+     */
+    java.util.List<LawArticle> findRelatedByText(String lawName, Long excludeId, String queryText, String topicToken, int limit);
 
     /**
      * 列出库中全部法规名称（去重，供「法律管理」页下拉选择）。

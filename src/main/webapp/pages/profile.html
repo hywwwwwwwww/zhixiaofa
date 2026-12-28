@@ -8,7 +8,7 @@
 <link rel="shortcut icon" href="../favicon.ico">
 <link rel="stylesheet" href="../vendor/bootstrap/bootstrap.min.css">
   <link rel="stylesheet" href="../vendor/bootstrap-icons/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="../css/app.css?v=20261021e">
+  <link rel="stylesheet" href="../css/app.css?v=20261228spj">
 </head>
 <body class="zf-theme-ink">
 
@@ -230,7 +230,7 @@
 
 <script src="../vendor/jquery/jquery.min.js"></script>
 <script src="../vendor/bootstrap/bootstrap.bundle.min.js"></script>
-<script src="../js/common.js?v=20261021e"></script>
+<script src="../js/common.js?v=20261228spj"></script>
 <script>
 /**
  * @file profile.html —— 个人中心
@@ -246,13 +246,10 @@
   /** 收藏类型 → 中文标签 */
   var FAV_LABEL = { QA: '问答', ARTICLE: '文章', LAW: '法条', DOC: '文书' };
   /**
-   * 收藏类型 → 可跳转的模块入口。
-   * 注意：项目里四类收藏都**没有"按 id 深链"的用户端路由** ——
-   * qa.html 的 jumpToPair / knowledge 的 openArticle / doc-drafting 的 openDocModal
-   * 都是页内弹窗或滚动，不解析 URL 参数；法条更是没有用户端页面（只有 admin）。
-   * 所以这里只跳模块入口，LAW 留空表示不可跳。
+   * 收藏类型 → 目标页面（配合 ?id= 深链直接打开对应内容）。
+   * 四个目标页均已支持深链：qa.html?id= / knowledge.html?id= / doc-drafting.html?id= / law-library.html?id=。
    */
-  var FAV_VIEW = { QA: 'qa.html', ARTICLE: 'knowledge.html', DOC: 'doc-drafting.html#my-docs', LAW: '' };
+  var FAV_VIEW = { QA: 'qa.html', ARTICLE: 'knowledge.html', DOC: 'doc-drafting.html', LAW: 'law-library.html' };
   /** 右列页签实例 */
   var profileTabs = null;
 
@@ -298,8 +295,7 @@
     $('#p-role').text(user.role === 'ADMIN' ? '管理员' : '普通用户');
     $('#p-created').text(ZF.formatDate(user.createdAt, false) || '-');
     renderAccount(user);
-    // 接口返回了 avatar 就显示图片，否则保持图标兜底。
-    // 目前后端不返回该字段，这属于防御性渲染（将来支持了会自动生效）。
+    // 接口返回了 avatar 就显示图片，否则保持图标兜底（当前后端没有上传头像入口，头像多为空）。
     var $img = $('#p-avatar-img');
     if (user.avatar) {
       $img.attr('src', user.avatar).prop('hidden', false);
@@ -454,6 +450,13 @@
         // ZF.validate 只加 .zf-field--invalid 这个视觉 class，
         // 屏幕阅读器读不到 —— 这里补同步 aria-invalid。
         $form.find('.zf-field--invalid [name]').attr('aria-invalid', 'true');
+        return;
+      }
+      // 昵称不允许尖括号（与后端 checkNickname 一致）：单独判断，避免覆盖「不能为空」的提示
+      var $nickField = $form.find('[name=nickname]').closest('.zf-field');
+      if (/[<>]/.test($form.find('[name=nickname]').val())) {
+        $nickField.addClass('zf-field--invalid').find('.zf-form-error').text('昵称不能包含 < 或 >');
+        $form.find('[name=nickname]').attr('aria-invalid', 'true').trigger('focus');
         return;
       }
       var $btn = $('#pf-save');
@@ -625,11 +628,12 @@
       var html = ['<div class="zf-list zf-fav-list" role="list">'];
       page.list.forEach(function (item) {
         var title = ZF.escape(item.targetTitle || '未命名');
-        // 有用户端页面才做成链接；法条（LAW）目前没有用户端页面，保持纯文本
-        var href = FAV_VIEW[item.targetType] || '';
+        // 收藏项带 ?id= 直达目标：问答定位到该条、文章/法条打开详情弹窗、文书打开查看弹窗
+        var base = FAV_VIEW[item.targetType] || '';
+        var href = base ? (base + '?id=' + encodeURIComponent(item.targetId)) : '';
         var titleHtml = href
-          ? '<a class="zf-fav-list__link" href="' + href + '" title="前往' +
-            FAV_LABEL[item.targetType] + '模块查看">' + title + '</a>'
+          ? '<a class="zf-fav-list__link" href="' + href + '" title="前往查看' +
+            FAV_LABEL[item.targetType] + '">' + title + '</a>'
           : title;
         var summary = item.targetSummary
           ? '<p class="zf-list__text">' + ZF.escape(ZF.truncate(item.targetSummary, 60)) + '</p>'
@@ -661,7 +665,7 @@
    * 取消收藏。这里刻意**不加二次确认** —— 取消收藏是可逆的轻操作
    * （原文还在、随时可再收），与 doc/contract 里「删除内容」那种不可逆动作用同一套确认属于逻辑倒置。
    */
-  $(document).on('click', '.js-fav-cancel', function () {
+  $(document).off('click.zffavcancel').on('click.zffavcancel', '.js-fav-cancel', function () {
     var $btn = $(this);
     var type = $btn.data('type');
     var tid = $btn.data('tid');
@@ -675,6 +679,11 @@
     }).catch(function () {
       ZF.btnLoading($btn, false);
     });
+  });
+
+  // 站内无刷新切换离开本页时清理挂在 document 上的委托事件（密码显示切换 / 取消收藏）
+  ZF.onPageLeave(function () {
+    $(document).off('click.zfpw click.zffavcancel');
   });
 })(jQuery, window.ZF);
 </script>

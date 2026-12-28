@@ -58,6 +58,36 @@ public interface QaRecordDao {
     long countByUserId(Long userId);
 
     /**
+     * 某用户按关键词（匹配问题或回答）搜索问答分页
+     *
+     * @param userId  用户 ID
+     * @param keyword 关键词
+     * @param offset  偏移
+     * @param limit   每页条数
+     * @return 查询结果
+     */
+    java.util.List<QaRecord> findByUserIdAndKeyword(Long userId, String keyword, int offset, int limit);
+
+    /**
+     * 某用户按关键词搜索的命中总数
+     *
+     * @param userId  用户 ID
+     * @param keyword 关键词
+     * @return 命中总数
+     */
+    long countByUserIdAndKeyword(Long userId, String keyword);
+
+    /**
+     * 同一对话内最近的若干条问答（倒序，最新在前），用于多轮上下文
+     *
+     * @param userId         用户 ID
+     * @param conversationId 对话 ID
+     * @param limit          条数
+     * @return 最近问答
+     */
+    java.util.List<QaRecord> findRecentByConversation(Long userId, String conversationId, int limit);
+
+    /**
      * 后台问答分页（关联用户昵称）
      *
      * @param keyword 参数

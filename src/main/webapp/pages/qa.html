@@ -8,7 +8,7 @@
 <link rel="shortcut icon" href="../favicon.ico">
 <link rel="stylesheet" href="../vendor/bootstrap/bootstrap.min.css">
   <link rel="stylesheet" href="../vendor/bootstrap-icons/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="../css/app.css?v=20261021e">
+  <link rel="stylesheet" href="../css/app.css?v=20261228spj">
 </head>
 <body class="zf-theme-ink">
 
@@ -21,7 +21,7 @@
         <!-- 会话头部 -->
         <header class="zf-chat__head">
           <div class="zf-chat__head-main">
-            <div class="zf-chat__avatar"><i class="bi bi-robot"></i></div>
+            <div class="zf-chat__avatar zf-avatar--logo"><img class="zf-ai-logo" src="../favicon.svg?v=20261223b" alt="职小法"></div>
             <div>
               <h3 class="zf-chat__name">职小法 · 法律问答助手</h3>
               <p class="zf-chat__sub"><span class="zf-chat__dot"></span>基于法规库回答，并附上引用法条原文</p>
@@ -95,7 +95,7 @@
 
 <script src="../vendor/jquery/jquery.min.js"></script>
 <script src="../vendor/bootstrap/bootstrap.bundle.min.js"></script>
-<script src="../js/common.js?v=20261021e"></script>
+<script src="../js/common.js?v=20261228spj"></script>
 <script>
 /**
  * @file qa.html —— 智能法律问答（对话式）
@@ -123,6 +123,8 @@
   var asking = false;
   /** 当前登录用户 */
   var me = null;
+  /** 当前对话 ID：首次提问由后端生成并返回；「新对话」后清空开启新会话 */
+  var currentConvId = null;
 
   ZF.initPage({ active: 'qa', title: '智能法律问答', sub: '像聊天一样提问，系统给出结论与法条依据' })
     .then(function (user) {
@@ -130,8 +132,53 @@
       renderWelcome();
       bindComposer();
       bindListActions();
-      loadHistory(1, 'init');
+      loadHistory(1, 'init').then(function () {
+        openDeepLinkedQa();
+        autoAskFromQuery();
+      });
     });
+
+    /** 支持 qa.html?id=123 深链：加载该条问答并滚动定位（来自个人中心收藏等入口） */
+    function openDeepLinkedQa() {
+      var m = /[?&]id=(\d+)/.exec(window.location.search || '');
+      if (!m) { return; }
+      var id = parseInt(m[1], 10);
+      if (!id || rendered[id]) {
+        var $hit = $('#chat-list .zf-pair[data-id="' + id + '"]');
+        if ($hit.length) { focusPair($hit); }
+        return;
+      }
+      ZF.get('/qa/' + id, null, { silent: true }).then(function (qa) {
+        if (!qa || !qa.id || rendered[qa.id]) { return; }
+        rendered[qa.id] = true;
+        currentConvId = qa.conversationId || null;
+        $('#chat-welcome').empty();
+        $('#chat-list').append(pairHtml(qa));
+        focusPair($('#chat-list .zf-pair[data-id="' + qa.id + '"]'));
+      }).catch(function () { /* 记录不存在或无权限时保持普通列表 */ });
+    }
+
+    /**
+     * 支持 qa.html?q=... 带问题直达（首页「带着这句话去提问」与处境卡）：
+     * 自动填入输入框并立即提问；处理完把 q 从地址栏抹掉，避免后退回到该地址时重复提问。
+     */
+    function autoAskFromQuery() {
+      var m = /[?&]q=([^&]*)/.exec(window.location.search || '');
+      if (!m) { return; }
+      var q = '';
+      try { q = decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch (e) { q = ''; }
+      q = $.trim(q);
+      if (!q) { return; }
+      try {
+        var rest = (window.location.search || '').replace(/^\?/, '').split('&').filter(function (part) {
+          return part && part.indexOf('q=') !== 0;
+        }).join('&');
+        var clean = window.location.pathname + (rest ? '?' + rest : '') + (window.location.hash || '');
+        history.replaceState({ zfSpa: true, scrollY: 0 }, '', clean);
+      } catch (e2) { /* 忽略 */ }
+      $('#chat-input').val(q);
+      ask(q);
+    }
 
   /* ==================================================================
    *  渲染
@@ -140,7 +187,7 @@
   /** 空态：欢迎语 + 快捷提问 */
   function renderWelcome() {
     var html = ['<div class="zf-welcome">'];
-    html.push('<div class="zf-welcome__avatar"><i class="bi bi-robot"></i></div>');
+    html.push('<div class="zf-welcome__avatar zf-avatar--logo"><img class="zf-ai-logo" src="../favicon.svg?v=20261223b" alt="职小法"></div>');
     html.push('<h3 class="zf-welcome__title">你好，我是职小法</h3>');
     html.push('<p class="zf-welcome__desc">用大白话描述你遇到的职场法律问题，我会给出初步结论、' +
       '对应的法条原文和可执行的建议步骤。描述得越具体，回答越准确。</p>');
@@ -153,17 +200,39 @@
   }
 
   /**
-   * 把答案正文转成带层级的 HTML。
-   * 后端答案固定为「【初步结论】/【法律依据】/【建议步骤】+ 末尾提示」结构，
-   * 这里把【】渲染成小节标题、末尾提示渲染成脚注。
-   * @param {string} text 回答原文
-   * @returns {string} HTML
+   * 将回答文本渲染为带分节标题、步骤悬挂缩进与提示脚注的 HTML。
+   * 先整体转义，再用白名单小节名分块，避免把正文普通【】拆成标题。
    */
   function answerHtml(text) {
-    var html = ZF.escape(text || '')
-      .replace(/【([^】]+)】/g, '<span class="zf-ans__sec">$1</span>')
-      .replace(/(^|\n)(提示：[\s\S]*)$/, '$1<span class="zf-ans__note">$2</span>');
-    return html.replace(/\n/g, '<br>');
+    var raw = ZF.escape(text || '').replace(/\r\n?/g, '\n');
+    // 在已知小节标题前后补换行，兼容模型把标题紧跟上一句输出的情况
+    raw = raw.replace(/【(初步结论|法律依据|建议步骤|推演结论|维权路径|举证提示)】/g, '\n@@SEC@@$1\n');
+    var lines = raw.split('\n');
+    var out = [];
+    var inSteps = false;
+    function closeSteps() {
+      if (inSteps) { out.push('</div>'); inSteps = false; }
+    }
+    lines.forEach(function (line) {
+      var t = line.replace(/^\s+|\s+$/g, '');
+      if (!t) { return; }
+      if (t.indexOf('@@SEC@@') === 0) {
+        closeSteps();
+        var name = t.slice(7);
+        out.push('<div class="zf-ans-heading">' + ZF.escape(name) + '</div>');
+      } else if (t.indexOf('提示：') === 0) {
+        closeSteps();
+        out.push('<div class="zf-ans-note">' + t + '</div>');
+      } else if (/^\d+\s*[.、．]\s*/.test(t) && t.length < 400) {
+        if (!inSteps) { out.push('<div class="zf-ans-steps">'); inSteps = true; }
+        out.push('<div class="zf-ans-step">' + t + '</div>');
+      } else {
+        closeSteps();
+        out.push('<p class="zf-ans-p">' + t + '</p>');
+      }
+    });
+    closeSteps();
+    return out.join('');
   }
 
   /**
@@ -196,6 +265,23 @@
   }
 
   /**
+   * 按问题关键词推荐可直接起草的文书模板（「据此起草」按钮用，纯前端映射）。
+   * @param {string} question 用户问题
+   * @returns {string} 模板名称（与文书模板库中的名称一致）
+   */
+  function recommendDraftTemplate(question) {
+    var q = String(question || '');
+    if (/工伤/.test(q)) { return '工伤认定申请书'; }
+    if (/竞业/.test(q)) { return '竞业限制补偿催告函'; }
+    if (/社保|公积金|五险/.test(q)) { return '社保补缴投诉书'; }
+    if (/未签|没签|没有签|二倍工资/.test(q)) { return '未签劳动合同二倍工资申请书'; }
+    if (/加班/.test(q)) { return '加班费追索申请书'; }
+    if (/辞职|离职通知|提前通知/.test(q)) { return '辞职通知书'; }
+    if (/拖欠|欠薪|克扣|不发工资|工资/.test(q)) { return '工资催讨函'; }
+    return '劳动仲裁申请书';
+  }
+
+  /**
    * 助手消息气泡（含法条引用与操作栏）。
    * @param {Object} qa 问答对象
    * @returns {string} HTML
@@ -204,15 +290,22 @@
     var refs = qa.references || [];
     var like = qa.likeCount || 0;
     var html = ['<div class="zf-msg zf-msg--ai">'];
-    html.push('<div class="zf-msg__avatar"><i class="bi bi-robot"></i></div>');
+    html.push('<div class="zf-msg__avatar zf-avatar--logo"><img class="zf-ai-logo" src="../favicon.svg?v=20261223b" alt="职小法"></div>');
     html.push('<div class="zf-msg__main">');
     html.push('<div class="zf-msg__bubble">' + answerHtml(qa.answer) + refsHtml(refs) + '</div>');
     html.push('<div class="zf-msg__meta">' + ZF.escape(qa.createdAtText || ZF.formatDate(qa.createdAt, true) || '刚刚') +
       (qa.category ? ' · ' + ZF.escape(qa.category) : '') + '</div>');
     html.push('<div class="zf-msg__acts">');
     html.push('<button type="button" class="zf-msg__act js-copy"><i class="bi bi-clipboard"></i>复制</button>');
+    var draftTpl = recommendDraftTemplate(qa.question);
+    html.push('<button type="button" class="zf-msg__act js-draft" data-tpl="' + ZF.escape(draftTpl) + '">' +
+      '<i class="bi bi-file-earmark-plus"></i>据此起草《' + ZF.escape(draftTpl) + '》 ›</button>');
     html.push('<button type="button" class="zf-msg__act js-like" data-id="' + qa.id + '" data-count="' + like + '">' +
       '<i class="bi bi-hand-thumbs-up"></i><span class="js-like-n">' + like + '</span></button>');
+    var faved = !!qa.favorited;
+    html.push('<button type="button" class="zf-msg__act js-fav' + (faved ? ' zf-msg__act--on' : '') + '" data-id="' + qa.id + '" ' +
+      'aria-pressed="' + (faved ? 'true' : 'false') + '"><i class="bi ' + (faved ? 'bi-star-fill' : 'bi-star') + '"></i>' +
+      '<span class="js-fav-t">' + (faved ? '已收藏' : '收藏') + '</span></button>');
     html.push('<button type="button" class="zf-msg__act js-del" data-id="' + qa.id + '"><i class="bi bi-trash"></i>删除</button>');
     html.push('</div></div></div>');
     return html.join('');
@@ -226,7 +319,7 @@
   /** 等待回答的占位气泡 */
   function appendTyping() {
     $('#chat-list').append('<div class="zf-msg zf-msg--ai" id="chat-typing">' +
-      '<div class="zf-msg__avatar"><i class="bi bi-robot"></i></div>' +
+      '<div class="zf-msg__avatar zf-avatar--logo"><img class="zf-ai-logo" src="../favicon.svg?v=20261223b" alt="职小法"></div>' +
       '<div class="zf-msg__main"><div class="zf-msg__bubble">' +
       '<span class="zf-typing"><i></i><i></i><i></i></span> 正在检索法规库…' +
       '</div></div></div>');
@@ -278,6 +371,7 @@
         rendered = {};
         loadedPages = 0;
         histCurrentId = null;   // 对话视图已清空，列表里的强调态同步复位
+        currentConvId = null;   // 开启新对话：不再携带上一轮会话上下文
         $('#chat-list').empty();
         $('#chat-top').empty();
         renderWelcome();
@@ -329,15 +423,24 @@
     // 点击面板内部不关闭（但点击某条记录要关）
     $panel.on('click', function (e) { e.stopPropagation(); });
     // 点击外部 / Esc 关闭
-    $(document).on('click.zfHist', function () { if (histOpen) { setHistOpen(false); } });
-    $(document).on('keydown.zfHist', function (e) {
+    $(document).off('click.zfHist').on('click.zfHist', function () { if (histOpen) { setHistOpen(false); } });
+    $(document).off('keydown.zfHist').on('keydown.zfHist', function (e) {
       if (e.key === 'Escape' && histOpen) { setHistOpen(false); $btn.focus(); }
     });
+    // 站内无刷新切换离开本页时清理历史面板挂在 document 上的委托事件
+    ZF.onPageLeave(function () { $(document).off('.zfHist'); });
 
-    // 搜索（本地过滤，无需再打接口）
+    // 搜索：改为服务端检索（/qa/mine?keyword=），不再只过滤已加载的 10 条；输入做 250ms 防抖
+    var histSearchTimer = null;
     $('#chat-hist-search').on('input', function () {
-      histKeyword = $.trim(this.value).toLowerCase();
-      renderHistList();
+      var kw = $.trim(this.value);
+      clearTimeout(histSearchTimer);
+      histSearchTimer = setTimeout(function () {
+        histKeyword = kw;
+        histCache = [];
+        histPages = 0;
+        loadHistPage(1, false);
+      }, 250);
     });
 
     // 加载更早
@@ -373,7 +476,7 @@
     if (!append) {
       $list.html('<div class="zf-chat__hist-empty">加载中…</div>');
     }
-    return ZF.get('/qa/mine', { pageNum: pageNum, pageSize: PAGE_SIZE }).then(function (page) {
+    return ZF.get('/qa/mine', { pageNum: pageNum, pageSize: PAGE_SIZE, keyword: histKeyword || '' }).then(function (page) {
       var list = page.list || [];
       if (append) {
         histCache = histCache.concat(list);
@@ -393,14 +496,11 @@
     });
   }
 
-  /** 渲染面板列表（含本地关键词过滤） */
+  /** 渲染面板列表（已由服务端按关键词过滤，这里直接展示） */
   function renderHistList() {
     var $list = $('#chat-hist-list');
     var kw = histKeyword;
-    var shown = histCache.filter(function (item) {
-      if (!kw) { return true; }
-      return String(item.question || '').toLowerCase().indexOf(kw) >= 0;
-    });
+    var shown = histCache;
 
     // 角标：显示历史总条数
     var $count = $('#chat-hist-count');
@@ -438,8 +538,8 @@
     }).join('');
     $list.html(html);
 
-    // 搜索时不再提供「加载更早」（本地过滤已覆盖已加载部分）
-    $('#chat-hist-foot').prop('hidden', !histHasMore || !!kw);
+    // 服务端搜索同样分页：有更早结果就允许「加载更早」
+    $('#chat-hist-foot').prop('hidden', !histHasMore);
   }
 
   /**
@@ -449,6 +549,13 @@
    */
   function jumpToPair(id) {
     histCurrentId = id;   // 列表里的唯一强调项，下次打开面板还能看到"我在哪条"
+    // 继续该条所在的对话（之后再提问会带上同一 conversationId 作为上下文）
+    for (var hi = 0; hi < histCache.length; hi++) {
+      if (histCache[hi].id === id) {
+        currentConvId = histCache[hi].conversationId || null;
+        break;
+      }
+    }
     var $target = $('#chat-list .zf-pair[data-id="' + id + '"]');
     if ($target.length) {
       setHistOpen(false);
@@ -525,8 +632,9 @@
     $('#chat-category').val('');
     ZF.btnLoading($('#chat-send'), true, '');
 
-    ZF.post('/qa', { question: q, category: category }).then(function (qa) {
+    ZF.post('/qa', { question: q, category: category, conversationId: currentConvId || '' }).then(function (qa) {
       $('#chat-typing').remove();
+      currentConvId = qa.conversationId || currentConvId;
       $('.zf-pair--pending').last().replaceWith(pairHtml(qa));
       rendered[qa.id] = true;
       scrollBottom();
@@ -565,6 +673,26 @@
         $btn.data('count', n).addClass('zf-msg__act--on').prop('disabled', true)
           .find('.js-like-n').text(n);
       }).catch(function () { /* 静默失败，不打扰用户 */ });
+    });
+
+    $list.on('click', '.js-draft', function () {
+      var tpl = $(this).attr('data-tpl') || '';
+      var url = ZF.CTX + '/pages/doc-drafting.html?template=' + encodeURIComponent(tpl);
+      if (ZF.go) { ZF.go(url); } else { window.location.href = url; }
+    });
+
+    $list.on('click', '.js-fav', function () {
+      var $btn = $(this);
+      if ($btn.data('busy')) { return; }
+      $btn.data('busy', true);
+      ZF.post('/favorites/toggle', { targetType: 'QA', targetId: $btn.data('id') }).then(function (faved) {
+        $btn.toggleClass('zf-msg__act--on', !!faved).attr('aria-pressed', faved ? 'true' : 'false');
+        $btn.find('i').attr('class', 'bi ' + (faved ? 'bi-star-fill' : 'bi-star'));
+        $btn.find('.js-fav-t').text(faved ? '已收藏' : '收藏');
+        ZF.toast(faved ? '已收藏，可在个人中心查看' : '已取消收藏', faved ? 'success' : 'info');
+      }).catch(function () { /* 统一提示 */ }).then(function () {
+        $btn.data('busy', false);
+      });
     });
 
     $list.on('click', '.js-del', function () {

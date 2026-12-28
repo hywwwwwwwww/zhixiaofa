@@ -109,6 +109,53 @@ class DocServiceImplExtraTest {
     }
 
     @Test
+    @DisplayName("生成文书：显式关闭 AI 补全时保留待补充标记")
+    void generateWithAiFillOff() {
+        when(templateDao.findById(1L)).thenReturn(template(1L, 1));
+        when(docDao.insert(any(DocRecord.class))).thenReturn(1L);
+        DocRecord r = service.generate(1L, 1L, null, false);
+        assertTrue(r.getContent().contains("（此处待补充：申请人）"));
+        assertFalse(r.getContent().contains("由 AI 起草"));
+    }
+
+    @Test
+    @DisplayName("生成文书：显式开启 AI 补全但模型未启用时保留占位")
+    void generateWithAiFillOnButModelDisabled() {
+        when(templateDao.findById(1L)).thenReturn(template(1L, 1));
+        when(docDao.insert(any(DocRecord.class))).thenReturn(1L);
+        DocRecord r = service.generate(1L, 1L, null, true);
+        assertTrue(r.getContent().contains("（此处待补充：申请人）"));
+    }
+
+    @Test
+    @DisplayName("一句话起草：AI 未启用时返回可用结构、不报错")
+    void prefillWhenAiDisabled() {
+        when(templateDao.findById(1L)).thenReturn(template(1L, 1));
+        Map<String, Object> r = service.prefillByAi(1L, null, "公司拖欠我 2026 年 11 月工资 8000 元");
+        assertEquals(false, r.get("aiEnabled"));
+        assertEquals(true, r.get("ok"));
+        assertTrue(((Map<?, ?>) r.get("fields")).isEmpty());
+        assertTrue(((List<?>) r.get("missing")).isEmpty());
+        assertTrue(String.valueOf(r.get("ask")).contains("手动填写"));
+    }
+
+    @Test
+    @DisplayName("一句话起草：空描述报错、停用模板拒绝")
+    void prefillValidation() {
+        when(templateDao.findById(1L)).thenReturn(template(1L, 1));
+        assertThrows(BizException.class, () -> service.prefillByAi(1L, null, "   "));
+        when(templateDao.findById(2L)).thenReturn(template(2L, 0));
+        assertThrows(BizException.class, () -> service.prefillByAi(2L, null, "公司拖欠工资"));
+    }
+
+    @Test
+    @DisplayName("AI 解析：未启用或空文本时返回 null（前端降级本地规则）")
+    void aiParseFallsBackWhenDisabled() {
+        assertNull(service.aiParse("公司欠我2个月工资，我想发一封催薪函。", 1L, null));
+        assertNull(service.aiParse("   ", 1L, null));
+    }
+
+    @Test
     @DisplayName("我的文书：空数据与有数据")
     void myPageBranches() {
         when(docDao.countByUserId(1L)).thenReturn(0L);

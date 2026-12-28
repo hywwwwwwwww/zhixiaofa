@@ -21,6 +21,15 @@ public interface LawArticleService {
     /** 按主键集合批量查询 */
     List<LawArticle> listByIds(List<Long> ids);
 
+    /**
+     * 关联条文（只读）：同一部法律内按「关键词/标题全文相关度 + 主题词命中」推荐，
+     * 不足时用条号相邻的条文补位；按法律内序号正序返回。
+     *
+     * @param id    当前法条 id
+     * @param limit 返回条数（1~5，默认 2）
+     */
+    List<LawArticle> related(Long id, int limit);
+
     /** 前台下拉用的分类列表 */
     List<String> listCategories();
 

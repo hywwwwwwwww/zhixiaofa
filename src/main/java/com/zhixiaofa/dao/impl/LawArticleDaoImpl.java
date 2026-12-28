@@ -110,7 +110,8 @@ public class LawArticleDaoImpl implements LawArticleDao {
                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
                         "ON DUPLICATE KEY UPDATE " +
                         "category = IF(category IS NULL OR category = '', VALUES(category), category), " +
-                        "title = IF(VALUES(title) IS NULL OR VALUES(title) = '', title, VALUES(title)), " +
+                        // title 是章节列：已有值（手工主题标题 / 文档导入章节）一律保留，只补空
+                        "title = IF(title IS NULL OR title = '', VALUES(title), title), " +
                         "keywords = IF(VALUES(keywords) IS NULL OR VALUES(keywords) = '', keywords, VALUES(keywords)), " +
                         "effective_date = IF(VALUES(effective_date) IS NULL, effective_date, VALUES(effective_date)), " +
                         "source_id = IF(VALUES(source_id) IS NULL, source_id, VALUES(source_id)), " +
@@ -147,15 +148,58 @@ public class LawArticleDaoImpl implements LawArticleDao {
     /* ---------------- 业务查询 / 统计 ---------------- */
 
     @Override
+    public java.util.List<LawArticle> searchByQuestion(String questionText, java.util.List<String> boostTerms, int limit) {
+        // 问答召回：整句 AGAINST（ngram 全文索引）+ 领域词加权。
+        // 加权方式：领域词出现在 title / keywords（人工精编的主题名与检索词）里就加 30 分；
+        // 只加在「标题/关键词」而不是正文，是为了让「试用期期限」「加班工资标准」这类主题条文
+        // 排在正文里顺带提到该词的长条文前面（实测：不加权时「加班费」只排第 4~5 位）。
+        if (questionText == null || questionText.trim().isEmpty()) {
+            return new ArrayList<>();
+        }
+        String q = questionText.trim();
+        StringBuilder sql = new StringBuilder(
+                "SELECT * FROM law_article WHERE MATCH(title, content, keywords) AGAINST (? IN NATURAL LANGUAGE MODE)"
+                        + " ORDER BY MATCH(title, content, keywords) AGAINST (? IN NATURAL LANGUAGE MODE)");
+        List<Object> args = new ArrayList<>();
+        args.add(q);
+        args.add(q);
+        if (boostTerms != null) {
+            for (String term : boostTerms) {
+                if (term == null || term.trim().isEmpty()) {
+                    continue;
+                }
+                String t = term.trim();
+                sql.append(" + (CASE WHEN LOCATE(?, IFNULL(title,'')) > 0 OR LOCATE(?, IFNULL(keywords,'')) > 0")
+                        .append(" THEN 30 ELSE 0 END)");
+                args.add(t);
+                args.add(t);
+            }
+        }
+        sql.append(" DESC, law_name, seq, id LIMIT ?");
+        args.add(Math.max(1, limit));
+        return JdbcExecutor.queryList(null, sql.toString(), MAPPER, args.toArray());
+    }
+
+    @Override
     public java.util.List<LawArticle> findByCondition(String keyword, String category, String lawName, int offset, int limit) {
-        // 按关键词全文检索 + 分类 / 法规名筛选分页（ngram 全文索引，避免 LIKE 全表扫描）
+        // 按关键词全文检索 + 分类 / 法规名筛选分页（ngram 全文索引，避免 LIKE 全表扫描）。
+        // 带关键词时必须按相关度（MATCH 得分）倒序：此前统一 ORDER BY law_name, seq, id，
+        // 任何常见二字词（如「劳动」「合同」）都会命中多部法规，排在最前的永远是《劳动争议调解仲裁法》
+        // 第一~三条，导致问答召回把 14 条人工精编法条全挤掉（2026-12-23 实测召回 0 命中）。
         SqlBuilder sb = SqlBuilder.of()
                         .andMatch("title, content, keywords", keyword)
                         .andEq("category", category)
                         .andEq("law_name", lawName);
-                return JdbcExecutor.queryList(null,
-                        "SELECT * FROM law_article WHERE 1=1" + sb.where() + " ORDER BY law_name, seq, id LIMIT ?, ?",
-                        MAPPER, sb.with(offset, limit));
+        if (keyword == null || keyword.trim().isEmpty()) {
+            return JdbcExecutor.queryList(null,
+                    "SELECT * FROM law_article WHERE 1=1" + sb.where() + " ORDER BY law_name, seq, id LIMIT ?, ?",
+                    MAPPER, sb.with(offset, limit));
+        }
+        return JdbcExecutor.queryList(null,
+                "SELECT * FROM law_article WHERE 1=1" + sb.where()
+                        + " ORDER BY MATCH(title, content, keywords) AGAINST (? IN NATURAL LANGUAGE MODE) DESC,"
+                        + " law_name, seq, id LIMIT ?, ?",
+                MAPPER, sb.with(keyword.trim(), offset, limit));
     }
 
     @Override
@@ -166,6 +210,58 @@ public class LawArticleDaoImpl implements LawArticleDao {
                         .andEq("category", category)
                         .andEq("law_name", lawName);
                 return JdbcExecutor.queryCount(null, "SELECT COUNT(*) FROM law_article WHERE 1=1" + sb.where(), sb.args());
+    }
+
+    @Override
+    public java.util.List<LawArticle> findByArticleNo(String lawName, String articleNo, int offset, int limit) {
+        StringBuilder sql = new StringBuilder("SELECT * FROM law_article WHERE article_no = ?");
+        List<Object> args = new ArrayList<>();
+        args.add(articleNo);
+        if (lawName != null && !lawName.trim().isEmpty()) {
+            sql.append(" AND law_name = ?");
+            args.add(lawName.trim());
+        }
+        sql.append(" ORDER BY law_name, seq, id LIMIT ?, ?");
+        args.add(offset);
+        args.add(limit);
+        return JdbcExecutor.queryList(null, sql.toString(), MAPPER, args.toArray());
+    }
+
+    @Override
+    public long countByArticleNo(String lawName, String articleNo) {
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM law_article WHERE article_no = ?");
+        List<Object> args = new ArrayList<>();
+        args.add(articleNo);
+        if (lawName != null && !lawName.trim().isEmpty()) {
+            sql.append(" AND law_name = ?");
+            args.add(lawName.trim());
+        }
+        return JdbcExecutor.queryCount(null, sql.toString(), args.toArray());
+    }
+
+    @Override
+    public java.util.List<LawArticle> findRelatedByText(String lawName, Long excludeId, String queryText, String topicToken, int limit) {
+        if (queryText == null || queryText.trim().isEmpty()) {
+            return new ArrayList<>();
+        }
+        String q = queryText.trim();
+        StringBuilder sql = new StringBuilder("SELECT * FROM law_article WHERE law_name = ? AND id <> ? ");
+        List<Object> args = new ArrayList<>();
+        args.add(lawName);
+        args.add(excludeId);
+        sql.append("AND MATCH(title, content, keywords) AGAINST (? IN NATURAL LANGUAGE MODE) > 0 ");
+        args.add(q);
+        if (topicToken != null && !topicToken.trim().isEmpty()) {
+            // 先用 LIKE 让正文含主题词的条文排前（只作同法规内的排序权重，数据量 ≤ 百级）
+            sql.append("ORDER BY (content LIKE ?) DESC, ");
+            args.add("%" + topicToken.trim() + "%");
+        } else {
+            sql.append("ORDER BY ");
+        }
+        sql.append("MATCH(title, content, keywords) AGAINST (? IN NATURAL LANGUAGE MODE) DESC, seq, id LIMIT ?");
+        args.add(q);
+        args.add(limit);
+        return JdbcExecutor.queryList(null, sql.toString(), MAPPER, args.toArray());
     }
 
     @Override

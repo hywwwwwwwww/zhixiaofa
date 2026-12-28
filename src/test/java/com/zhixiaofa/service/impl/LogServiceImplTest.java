@@ -55,7 +55,7 @@ class LogServiceImplTest {
         LogServiceImpl service = new LogServiceImpl(logDao);
         PageResult<OperationLog> page = service.page(null, null, 1, 10);
         assertEquals(0, page.getTotal());
-        verify(logDao, never()).findByCondition(any(), any(), anyInt(), anyInt());
+        verify(logDao, never()).findByCondition(any(), any(), anyInt(), anyInt(), any(), any());
     }
 
     @Test
@@ -65,7 +65,7 @@ class LogServiceImplTest {
         LogServiceImpl service = new LogServiceImpl(logDao);
         assertEquals(3, service.page("admin", "POST", 1, 10).getTotal());
         service.page(null, null, 0, 0);
-        verify(logDao).findByCondition(isNull(), isNull(), eq(0), eq(10));
+        verify(logDao).findByCondition(isNull(), isNull(), eq(0), eq(10), isNull(), isNull());
     }
 
     @Test

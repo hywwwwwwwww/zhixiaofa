@@ -83,7 +83,8 @@
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
 | POST | `/api/auth/login` | 🟢 | 登录，参数 `username`、`password`；成功后重建 Session 防会话固定攻击 |
-| POST | `/api/auth/register` | 🟢 | 注册，参数 `username,password,nickname,email,phone,city,jobTitle` |
+| POST | `/api/auth/send-register-code` | 🟢 | 注册第一步：向待注册邮箱发 6 位验证码，参数 `email`；同邮箱 60 秒冷却、24 小时 5 条 |
+| POST | `/api/auth/register` | 🟢 | 注册，参数 `username,password,nickname,email,phone,city,jobTitle,verifyCode`（`email` 必填、`verifyCode` 必须与发码记录匹配） |
 | POST | `/api/auth/forgot-password` | 🟢 | 找回密码第一步，参数 `email`：把 6 位验证码发信到该邮箱。未绑定了账号的邮箱**也返回成功**（防账号枚举）；同邮箱 60 秒冷却、24 小时 5 条，同 IP 24 小时 10 条 |
 | POST | `/api/auth/reset-password` | 🟢 | 找回密码第二步，参数 `email,verifyCode,newPassword`：验证码 5 分钟有效、一次一用、连错 5 次作废；成功后换盐重写摘要 |
 | POST | `/api/auth/logout` | 🔵 | 退出，销毁会话 |
@@ -133,11 +134,15 @@ curl -i -c cookie.txt -X POST http://localhost:8080/zhixiaofa/api/auth/login \
 |---|---|---|---|
 | GET | `/api/law-articles?keyword&category&pageNum&pageSize` | 🟢 | 检索：关键词走 ngram 全文索引，可与分类组合 |
 | GET | `/api/law-articles/categories` | 🟢 | 分类列表 |
+| GET | `/api/law-articles/law-names` | 🟢 | 库中全部法规名称（供「法律管理」页选择法律） |
 | GET | `/api/law-articles/{id}` | 🟢 | 法条详情 |
 | POST | `/api/law-articles` | 🔴 | 新增，参数 `lawName,articleNo,category,title,content,keywords,effectiveDate` |
 | PUT | `/api/law-articles/{id}` | 🔴 | 修改 |
 | DELETE | `/api/law-articles/{id}` | 🔴 | 删除 |
 | GET | `/api/law-articles/stats` | 🔴 | 分类分布统计 |
+| POST | `/api/law-articles/recompute-seq` | 🔴 | 重排「法律内序号」：每部法律从 1 重新编号，返回受影响条数 |
+| POST | `/api/law-articles/sync` | 🔴 | 触发「国家法律法规数据库」增量同步（异步执行，立即返回任务状态） |
+| GET | `/api/law-articles/sync/status` | 🔴 | 同步任务状态：`{running, lastSyncTime, lastResult, lastArticleCount}` |
 
 ---
 
@@ -219,6 +224,10 @@ curl -i -c cookie.txt -X POST http://localhost:8080/zhixiaofa/api/auth/login \
 - 概率钳制在 35% ~ 97%
 - 赔偿区间：从描述中提取金额（支持「8000元」「1.2万」），按月工资 × 类型倍率计算
   （违法辞退 2~6 个月、拖欠工资 1~2 个月、加班费 0.5~1.5 个月、社保为 0）
+- 赔付分布形状参数（POST 推演与 GET 详情均返回，按案情确定性重算、不落库）：
+  `amountPeak` 峰值段位（0~5 的 6 等分段位；拖欠工资 3.8 偏上沿 / 加班费 1.6 偏下沿 / 违法辞退及其他 2.5 居中）；
+  `amountSpread` 离散度 sigma（基准 1.5，每项正向证据 −0.14、每项不利词 +0.20，各最多计 5 项，限定 0.75~1.90）；
+  `fullSupportRatio` 胜诉案件中「完全胜诉（全部支持）」的占比（0~1）：类型基准 拖欠工资 0.72 / 社保 0.80 / 违法辞退 0.62 / 加班费 0.35 / 其他 0.55，每项正向证据 +0.04、每项不利词 −0.06（各最多计 5 项），限定 0.25~0.90
 
 ---
 
@@ -232,6 +241,7 @@ curl -i -c cookie.txt -X POST http://localhost:8080/zhixiaofa/api/auth/login \
 | POST | `/api/doc-templates` | 🔴 | 新增模板 |
 | PUT | `/api/doc-templates/{id}` | 🔴 | 修改模板 |
 | DELETE | `/api/doc-templates/{id}` | 🔴 | 删除（已被使用的模板会返回可读提示） |
+| GET | `/api/doc-templates/stats` | 🔴 | 后台模板统计：返回 `{category, usage}`（分类分布 + 使用量 Top8） |
 | POST | `/api/doc-records` | 🔵 | 生成文书，参数 `templateId` + `params`（`{占位符名: 值}`） |
 | GET | `/api/doc-records/mine?pageNum&pageSize` | 🔵 | 我的文书分页 |
 | GET | `/api/doc-records/{id}` | 🔵 | 文书详情 |
@@ -250,15 +260,17 @@ curl -i -c cookie.txt -X POST http://localhost:8080/zhixiaofa/api/auth/login \
 |---|---|---|---|
 | GET | `/api/knowledge?category&keyword&pageNum&pageSize` | 🟢 | 文章分页（`status` 默认 1 只看已发布） |
 | GET | `/api/knowledge/{id}` | 🟢 | 详情，同时累计阅读量，返回标签列表 |
-| POST | `/api/knowledge/{id}/like` | 🟢 | 点赞 |
+| POST | `/api/knowledge/{id}/like` | 🔵 | 点赞（写操作，`AuthFilter` 只放行匿名 GET） |
+| POST | `/api/knowledge/{id}/guide` | 🔵 | 生成该文章的「AI 导读」（模型调用，失败降级为规则摘要） |
 | GET | `/api/knowledge/tags` | 🟢 | 全部标签 |
 | POST | `/api/knowledge?tags=a,b` | 🔴 | 新增文章（标签走查询串，逗号分隔；不存在的标签自动建字典） |
 | PUT | `/api/knowledge/{id}?tags=a,b` | 🔴 | 修改文章 |
 | DELETE | `/api/knowledge/{id}` | 🔴 | 删除 |
 | GET | `/api/knowledge/stats` | 🔴 | 分类分布 + 阅读量排行 |
 | GET | `/api/quiz?limit=10` | 🟢 | 随机抽题（**不返回正确答案**） |
-| POST | `/api/quiz/submit` | 🟢 | 交卷判分，参数 `answers: {"题号":"A"}` |
+| POST | `/api/quiz/submit` | 🔵 | 交卷判分，参数 `answers: {"题号":"A"}`（写操作需登录，防止匿名刷分） |
 | GET | `/api/quiz/page?keyword&category&pageNum&pageSize` | 🔴 | 后台题库分页 |
+| GET | `/api/quiz/stats` | 🔴 | 后台题库分类分布（⚠️ 当前实现复用 `articleCategoryStats()`，返回的是文章分类，待修正） |
 | POST/PUT/DELETE | `/api/quiz` | 🔴 | 题目增删改 |
 
 **判分返回**
@@ -301,6 +313,19 @@ curl -i -c cookie.txt -X POST http://localhost:8080/zhixiaofa/api/auth/login \
 | GET | `/api/admin/logs/stats?days=14` | 返回 `{daily, uri, slow}` |
 | DELETE | `/api/admin/logs/clean?days=30` | 清理 N 天前日志 |
 
+### 11.1 AI 设置 `/api/admin/ai`（🔴）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/admin/ai` | 读取当前生效配置：`enabled/baseUrl/model/apiKeySet/apiKeyMask/timeoutMs/temperature/maxTokens/fillDocPlaceholders` + `effective/missing/source/externalPath/usingExternal`（**不返回明文 apiKey**） |
+| PUT | `/api/admin/ai` | 保存配置，请求体为字段补丁；**`ai.apiKey` 传空字符串=不修改**，显式清空须传 `"__CLEAR__"`；保存即生效，非法数值返回 `10101` 并带可读原因 |
+| DELETE | `/api/admin/ai` | 删除外部配置文件 `config/ai.properties`，回落到 classpath 配置 |
+| POST | `/api/admin/ai/test` | 用**已保存**的配置做一次连通性自测，返回模型延迟与回包摘要 |
+| POST | `/api/admin/ai/reload` | 丢弃配置缓存重新加载（改完外部文件后免重启） |
+
+> 配置查找顺序：外部 `config/ai.properties` 优先于 classpath `ai.properties`；`ai.apiKey` 为空即「未启用」，
+> 系统所有 AI 能力自动降级为本地规则实现，不报错、不缺功能。
+
 ---
 
 ## 十二、操作日志与安全说明
@@ -325,3 +350,32 @@ curl -i -c cookie.txt -X POST http://localhost:8080/zhixiaofa/api/auth/login \
 | 恶意分页 | `pageSize` 上限 100，由 `page.maxSize` 配置控制 |
 | 敏感操作留痕 | 操作日志记录全部写操作 |
 | 信息泄露 | 登录失败统一提示「用户名或密码错误」，不暴露账号是否存在 |
+
+---
+
+## 十三、接口总览（自查用）
+
+共 **14 个 Servlet**、**96 个「方法 + 路径」接口**，按业务域分布如下（与源码逐条核对，`docs/阶段三交付说明.md` 第七节记录了核对方法）：
+
+| 业务域 | Servlet | 方法级接口数 |
+|---|---|---|
+| 认证与个人中心 `/api/auth` | AuthServlet | 9 |
+| 用户管理 `/api/users` | UserServlet | 7 |
+| 法条 `/api/law-articles` | LawArticleServlet | 11 |
+| 智能问答 `/api/qa` | QaServlet | 8 |
+| 合同审查 `/api/contracts` | ContractServlet | 6 |
+| AI 小法庭 `/api/court-cases` | CourtCaseServlet | 6 |
+| 文书模板 `/api/doc-templates` | DocTemplateServlet | 7 |
+| 文书生成 `/api/doc-records` | DocRecordServlet | 6 |
+| 普法文章 `/api/knowledge` | KnowledgeServlet | 9 |
+| 知识自测 `/api/quiz` | QuizServlet | 7 |
+| 收藏 `/api/favorites` | FavoriteServlet | 6 |
+| 后台看板 `/api/admin/stats` | StatsServlet | 6 |
+| 操作日志 `/api/admin/logs` | LogServlet | 3 |
+| AI 设置 `/api/admin/ai` | AdminAiServlet | 5 |
+| **合计** | **14** | **96** |
+
+HTTP 方法分布：`GET 47 / POST 24 / PUT 13 / DELETE 12`（合计 96）。
+
+> 请求侧统一由 `BaseServlet` 调度，`doGet/doPost/doPut/doDelete` 只做一件事——把请求交给子类的
+> `handle()`；响应侧统一由 `writeJson()` 输出 `Result` 结构，因此「错误码 + 统一响应格式」对全部 96 个接口一致。

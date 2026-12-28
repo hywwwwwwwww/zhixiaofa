@@ -18,7 +18,12 @@ import java.util.concurrent.TimeUnit;
  * 法条自动同步定时任务。
  *
  * <p>应用启动时注册一个单线程定时器，每天在固定时间点触发一次
- * {@link LawSyncService#sync()}，从国家法律法规数据库增量同步法条。</p>
+ * {@link LawSyncService#sync(boolean)}（{@code allowDelete=false}），从国家法律法规数据库
+ * 同步法规目录与新增条目。</p>
+ *
+ * <p><b>为什么定时任务不删数据</b>：无人值守的自动同步一旦遇到官网检索异常/改版，
+ * 可能把正常法规整部删掉；所以每日同步只做「新增 / 补齐」，删除必须由管理员在后台
+ * 点「立即同步」并确认后执行（{@code triggerAsync} 走 {@code allowDelete=true}）。</p>
  *
  * <p>采用 {@code scheduleWithFixedDelay} 而非 {@code scheduleAtFixedRate}：
  * 保证上一次同步彻底结束后才计时下一个周期，避免同步耗时叠加导致并发抓取、被官网限流。</p>
@@ -47,13 +52,15 @@ public class LawSyncScheduleListener implements ServletContextListener {
         long initialDelay = computeInitialDelayMillis();
         scheduler.scheduleWithFixedDelay(() -> {
             try {
-                LawSyncService.getInstance().sync();
+                // 定时同步不允许删除法规，只做新增/补齐
+                LawSyncService.getInstance().sync(false);
             } catch (Exception e) {
                 log.error("法条定时同步失败", e);
             }
         }, initialDelay, TimeUnit.DAYS.toMillis(1), TimeUnit.MILLISECONDS);
 
-        log.info("法条自动同步已注册：每日 {} 执行一次，首次约 {} 分钟后", SYNC_TIME, initialDelay / 60000);
+        log.info("法条自动同步已注册：每日 {} 执行一次（只新增/补齐，不自动删除），首次约 {} 分钟后",
+                SYNC_TIME, initialDelay / 60000);
     }
 
     @Override

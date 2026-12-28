@@ -78,32 +78,48 @@ class QaServiceImplExtraTest {
         assertEquals(0, service.page(null, null, null, 1, 10).getTotal());
 
         when(qaDao.countByCondition(any(), any(), any())).thenReturn(2L);
-        when(qaDao.findByCondition(any(), any(), any(), anyInt(), anyInt()))
+        when(qaDao.findByCondition(any(), any(), any(), anyInt(), anyInt(), any(), any()))
                 .thenReturn(List.of(record(1L, 1L)));
         assertEquals(2, service.page(null, null, null, 1, 10).getTotal());
     }
 
     @Test
-    @DisplayName("详情：不存在报错；存在时补齐法条与收藏状态")
+    @DisplayName("参数长度：问题分类超过 30 个字符被拒绝")
+    void askRejectsOverlongCategory() {
+        assertThrows(BizException.class,
+                () -> service.ask(1L, "试用期最长可以约定多久呢", "分".repeat(31)));
+    }
+
+    @Test
+    @DisplayName("详情：不存在报错；本人可读并补齐法条与收藏状态")
     void detailBranches() {
         when(qaDao.findById(9L)).thenReturn(null);
-        assertThrows(BizException.class, () -> service.detail(9L, 1L));
+        assertThrows(BizException.class, () -> service.detail(9L, 1L, false));
 
         when(qaDao.findById(1L)).thenReturn(record(1L, 1L));
         when(refDao.findLawsByQaId(1L)).thenReturn(List.of(new LawArticle()));
         when(favoriteDao.exists(1L, "QA", 1L)).thenReturn(true);
-        QaRecord d = service.detail(1L, 1L);
+        QaRecord d = service.detail(1L, 1L, false);
         assertEquals(1, d.getReferences().size());
         assertTrue(d.getFavorited());
     }
 
     @Test
-    @DisplayName("详情：未登录时不查收藏状态")
-    void detailAnonymous() {
+    @DisplayName("越权：他人与未登录不能读取个人问答，管理员可读")
+    void detailOwnership() {
         when(qaDao.findById(1L)).thenReturn(record(1L, 1L));
-        when(refDao.findLawsByQaId(1L)).thenReturn(List.of());
-        assertNull(service.detail(1L, null).getFavorited());
+
+        BizException byOther = assertThrows(BizException.class, () -> service.detail(1L, 2L, false));
+        assertEquals(10104, byOther.getCode());
+        BizException byAnon = assertThrows(BizException.class, () -> service.detail(1L, null, false));
+        assertEquals(10104, byAnon.getCode());
         verify(favoriteDao, never()).exists(anyLong(), anyString(), anyLong());
+        verify(refDao, never()).findLawsByQaId(anyLong());
+
+        when(refDao.findLawsByQaId(1L)).thenReturn(List.of());
+        QaRecord adminView = service.detail(1L, 99L, true);
+        assertEquals(1L, adminView.getId());
+        assertFalse(adminView.getFavorited());
     }
 
     @Test

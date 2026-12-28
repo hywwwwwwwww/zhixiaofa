@@ -8,7 +8,7 @@
 <link rel="shortcut icon" href="../favicon.ico">
 <link rel="stylesheet" href="../vendor/bootstrap/bootstrap.min.css">
   <link rel="stylesheet" href="../vendor/bootstrap-icons/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="../css/app.css?v=20261021e">
+  <link rel="stylesheet" href="../css/app.css?v=20261228spj">
 </head>
 <body class="zf-theme-ink">
 
@@ -21,29 +21,71 @@
     <section class="zf-content zf-content--home">
       <!-- 英雄区：左「说处境」右「给依据」。
            两侧内容都是真实的 —— 左边用的是劳动者真会问的话，右边的法条是从库里取的原文，
-           数字取自 `/admin/stats/overview` 同源的真实统计。**不放任何占位内容**。 -->
+           数字由脚本实时读取法规库 / 文书模板接口（不写死，避免法条库更新后首页数字过期）。**不放任何占位内容**。 -->
       <section class="zf-hero">
         <div class="zf-hero__ask">
+          <span class="zf-badge zf-badge--primary zf-hero__badge">劳动法智能助手</span>
           <h1 class="zf-hero__q">公司不发工资，还把我辞退了，怎么办？</h1>
-          <p class="zf-hero__hint">说清楚遭遇就行。不用懂法条，我告诉你依据哪一条、该递什么文书。</p>
-          <a class="zf-btn zf-btn--primary zf-hero__cta" href="qa.html">
-            <i class="bi bi-send"></i>去问职小法
-          </a>
-          <ul class="zf-hero__nums">
-            <li><b>13</b>部法律</li>
-            <li><b>743</b>条条文</li>
-            <li><b>10</b>类文书模板</li>
-          </ul>
+          <p class="zf-hero__hint">用大白话说清楚遭遇就行。直接点下方示例或按你的处境开始：</p>
+          <div class="zf-hero__actions">
+            <a class="zf-btn zf-btn--primary" href="qa.html?q=%E5%85%AC%E5%8F%B8%E4%B8%8D%E5%8F%91%E5%B7%A5%E8%B5%84%EF%BC%8C%E8%BF%98%E6%8A%8A%E6%88%91%E8%BE%9E%E9%80%80%E4%BA%86%EF%BC%8C%E6%80%8E%E4%B9%88%E5%8A%9E%EF%BC%9F">
+              <i class="bi bi-chat-square-text"></i>带着这句话去提问
+            </a>
+            <a class="zf-btn" href="contract-review.html">先审一份合同</a>
+          </div>
         </div>
         <aside class="zf-hero__law">
-          <p class="zf-hero__no">第五十条</p>
-          <p class="zf-hero__text">工资应当以货币形式按月支付给劳动者本人。不得克扣或者无故拖欠劳动者的工资。</p>
-          <p class="zf-hero__src">中华人民共和国劳动法</p>
-          <p class="zf-hero__near">也见 第八十五条 第九十一条</p>
+          <div class="zf-hero__law-head">
+            <p class="zf-hero__no" id="hero-law-no">《劳动法》第五十条</p>
+            <span class="zf-badge zf-badge--low">可点击切换</span>
+          </div>
+          <p class="zf-hero__text" id="hero-law-text">工资应当以货币形式按月支付给劳动者本人。不得克扣或者无故拖欠劳动者的工资。</p>
+          <p class="zf-hero__src" id="hero-law-src">中华人民共和国劳动法</p>
+          <p class="zf-hero__near">
+            <span style="margin-right:4px">相关法条：</span>
+            <button type="button" class="zf-hero-law-btn zf-hero-law-btn--on" data-law="50">第五十条</button>
+            <button type="button" class="zf-hero-law-btn" data-law="85">第八十五条</button>
+            <button type="button" class="zf-hero-law-btn" data-law="91">第九十一条</button>
+          </p>
         </aside>
       </section>
 
-      <!-- 使用概览：整卡可点击，分别跳转到对应模块的记录区（带锚点定位） -->
+      <!-- 新人视角（无任何使用记录，如刚注册的账号）：按处境直达，不用先研究功能菜单 -->
+      <div id="home-new-view">
+        <div class="zf-home-sec__head">
+          <h3 class="zf-home-sec__title">按你现在的处境开始</h3>
+          <span class="zf-home-sec__hint">不用先搞懂选哪个功能，选你的场景就行</span>
+        </div>
+        <div class="zf-scen-grid">
+          <a class="zf-scen" href="contract-review.html">
+            <span class="zf-scen__kicker">入职第 0 天</span>
+            <strong class="zf-scen__title">准备签合同 / 刚拿 offer</strong>
+            <p class="zf-scen__q">试用期该写几个月？违约金能签吗？</p>
+            <span class="zf-scen__go">去审合同 / 看签约避坑 ›</span>
+          </a>
+          <a class="zf-scen" href="qa.html?q=%E8%BD%AC%E6%AD%A3%E6%89%8D%E4%BA%A4%E7%A4%BE%E4%BF%9D%E5%90%88%E6%B3%95%E5%90%97%EF%BC%9F%E6%AC%A0%E7%9A%84%E5%B7%A5%E8%B5%84%E6%80%8E%E4%B9%88%E8%A6%81%EF%BC%9F">
+            <span class="zf-scen__kicker">在职日常</span>
+            <strong class="zf-scen__title">被拖欠工资 / 社保没交</strong>
+            <p class="zf-scen__q">转正才交社保合法吗？欠的工资怎么要？</p>
+            <span class="zf-scen__go">一键催讨 / 问依据 ›</span>
+          </a>
+          <a class="zf-scen" href="qa.html?q=%E5%91%A8%E6%9C%AB%E5%8A%A0%E7%8F%AD%E5%8F%AA%E7%BB%99%E8%B0%83%E4%BC%91%E5%90%88%E6%B3%95%E5%90%97%EF%BC%9F%E5%8A%A0%E7%8F%AD%E8%B4%B9%E6%80%8E%E4%B9%88%E7%AE%97%EF%BC%9F">
+            <span class="zf-scen__kicker">工时与休假</span>
+            <strong class="zf-scen__title">强制加班 / 年假不让休</strong>
+            <p class="zf-scen__q">周末加班只给调休合法吗？加班费怎么算？</p>
+            <span class="zf-scen__go">算加班 / 查规定 ›</span>
+          </a>
+          <a class="zf-scen" href="court.html">
+            <span class="zf-scen__kicker">变动关头</span>
+            <strong class="zf-scen__title">被辞退 / 逼我主动辞职</strong>
+            <p class="zf-scen__q">赔偿金怎么算？主动提离职还有补偿吗？</p>
+            <span class="zf-scen__go">测算补偿 / 写解除通知 ›</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- 老用户视角（有使用记录）：使用概览，整卡可点击，分别跳转到对应模块的记录区（带锚点定位） -->
+      <div id="home-old-view" hidden>
       <div class="zf-grid zf-grid--4" id="stat-grid" style="margin-bottom:18px">
         <a class="zf-card zf-stat zf-stat--link" href="qa.html" title="继续和职小法对话">
           <div class="zf-stat__icon"><i class="bi bi-chat-square-text"></i></div>
@@ -69,44 +111,42 @@
           <i class="bi bi-arrow-right zf-stat__go"></i>
         </a>
       </div>
+      </div>
 
-      <!-- 功能模块 -->
-      <div style="margin-bottom:18px">
-        <div class="zf-card__head">
-          <div>
-            <h3 class="zf-card__title">功能模块</h3>
-            <p class="zf-card__desc">五大智能能力，覆盖职场法律全场景</p>
-          </div>
+      <!-- 全部功能 -->
+      <div class="zf-home-sec">
+        <div class="zf-home-sec__head">
+          <h3 class="zf-home-sec__title">全部功能</h3>
         </div>
         <div class="zf-grid zf-grid--cards">
           <a class="zf-feature" href="qa.html">
             <i class="bi bi-chat-square-text zf-feature__icon"></i>
             <h4 class="zf-feature__title">智能法律问答</h4>
-            <p class="zf-feature__desc">用自然语言描述问题，系统检索法规库给出结构化建议，并附上引用法条原文</p>
-            <span class="zf-feature__more">进入 <i class="bi bi-chevron-right"></i></span>
-          </a>
-          <a class="zf-feature" href="court.html">
-            <i class="bi bi-bank zf-feature__icon"></i>
-            <h4 class="zf-feature__title">AI 小法庭</h4>
-            <p class="zf-feature__desc">提交案情经过，依据类案统计推演胜诉概率与赔偿金额区间</p>
+            <p class="zf-feature__desc">大白话提问，结论、步骤和法条依据一次说清</p>
             <span class="zf-feature__more">进入 <i class="bi bi-chevron-right"></i></span>
           </a>
           <a class="zf-feature" href="contract-review.html">
             <i class="bi bi-file-earmark-check zf-feature__icon"></i>
             <h4 class="zf-feature__title">合同智能审查</h4>
-            <p class="zf-feature__desc">粘贴劳动合同全文，逐条扫描风险条款并生成风险体检报告</p>
+            <p class="zf-feature__desc">上传劳动合同，标出高风险条款与修改话术</p>
             <span class="zf-feature__more">进入 <i class="bi bi-chevron-right"></i></span>
           </a>
           <a class="zf-feature" href="doc-drafting.html">
             <i class="bi bi-pencil-square zf-feature__icon"></i>
             <h4 class="zf-feature__title">法律文书起草</h4>
-            <p class="zf-feature__desc">选择文书模板，填写关键信息，一键生成格式规范的文书</p>
+            <p class="zf-feature__desc">催告函、通知书、仲裁申请，边填边看预览</p>
+            <span class="zf-feature__more">进入 <i class="bi bi-chevron-right"></i></span>
+          </a>
+          <a class="zf-feature" href="court.html">
+            <i class="bi bi-bank zf-feature__icon"></i>
+            <h4 class="zf-feature__title">AI 小法庭</h4>
+            <p class="zf-feature__desc">提交案情，按内置规则模拟胜算与赔偿区间</p>
             <span class="zf-feature__more">进入 <i class="bi bi-chevron-right"></i></span>
           </a>
           <a class="zf-feature" href="knowledge.html">
             <i class="bi bi-journal-text zf-feature__icon"></i>
             <h4 class="zf-feature__title">普法知识广场</h4>
-            <p class="zf-feature__desc">体系化了解劳动法常识，支持全文检索与知识自测</p>
+            <p class="zf-feature__desc">查劳动法条全文、读场景文章与在线自测</p>
             <span class="zf-feature__more">进入 <i class="bi bi-chevron-right"></i></span>
           </a>
         </div>
@@ -168,7 +208,7 @@
 
 <script src="../vendor/jquery/jquery.min.js"></script>
 <script src="../vendor/bootstrap/bootstrap.bundle.min.js"></script>
-<script src="../js/common.js?v=20261021e"></script>
+<script src="../js/common.js?v=20261228spj"></script>
 <script>
 /**
  * @file 首页：拉取个人使用概览、最近问答与推荐文章
@@ -182,31 +222,43 @@
       // 英雄区已换成产品价值主张（不是问候），该 id 已移除；顶栏本身有用户信息，
       // 这个问候就成了重复信息 —— 连同那行死代码一起删掉。
       bindHomeLists();
+      bindHeroLawSwitch();
       bindArticleModal();
       loadStats();
       loadRecentQa();
       loadTips();
     });
 
-  /** 个人使用概览：用各模块分页的 total 聚合，避免额外接口 */
+  /**
+   * 个人使用概览：一次性聚合各模块的 total（避免分页骨架抖动），
+   * 并据此决定首页视角：
+   *   · 有任意使用记录（问答 / 合同 / 文书 / 收藏）→ 老用户视角：4 张使用概览指标卡；
+   *   · 全部为 0（刚注册的新账号）→ 新人视角：按你现在的处境开始（4 张处境卡）。
+   * 接口失败时保留默认的新人视角，不阻塞首屏。
+   */
   function loadStats() {
     var tasks = [
       ZF.get('/qa/mine', { pageNum: 1, pageSize: 1 }, { silent: true }),
       ZF.get('/contracts/mine', { pageNum: 1, pageSize: 1 }, { silent: true }),
-      ZF.get('/doc-records/mine', { pageNum: 1, pageSize: 1 }, { silent: true })
+      ZF.get('/doc-records/mine', { pageNum: 1, pageSize: 1 }, { silent: true }),
+      ZF.get('/favorites', { targetType: 'QA', pageNum: 1, pageSize: 1 }, { silent: true }),
+      ZF.get('/favorites', { targetType: 'ARTICLE', pageNum: 1, pageSize: 1 }, { silent: true }),
+      ZF.get('/favorites', { targetType: 'LAW', pageNum: 1, pageSize: 1 }, { silent: true }),
+      ZF.get('/favorites', { targetType: 'DOC', pageNum: 1, pageSize: 1 }, { silent: true })
     ];
     Promise.all(tasks).then(function (res) {
-      $('[data-stat=qa]').text(res[0].total);
-      $('[data-stat=contract]').text(res[1].total);
-      $('[data-stat=doc]').text(res[2].total);
-      var favTotal = 0;
-      ['QA', 'ARTICLE', 'LAW', 'DOC'].forEach(function (t) {
-        ZF.get('/favorites', { targetType: t, pageNum: 1, pageSize: 1 }, { silent: true })
-          .then(function (r) {
-            favTotal += r.total;
-            $('[data-stat=favorite]').text(favTotal);
-          }).catch(function () { /* 忽略单项失败 */ });
-      });
+      function totalOf(r) { return (r && r.total) || 0; }
+      var qaN = totalOf(res[0]);
+      var contractN = totalOf(res[1]);
+      var docN = totalOf(res[2]);
+      var favN = totalOf(res[3]) + totalOf(res[4]) + totalOf(res[5]) + totalOf(res[6]);
+      $('[data-stat=qa]').text(qaN);
+      $('[data-stat=contract]').text(contractN);
+      $('[data-stat=doc]').text(docN);
+      $('[data-stat=favorite]').text(favN);
+      var hasRecords = (qaN + contractN + docN + favN) > 0;
+      $('#home-new-view').prop('hidden', hasRecords);
+      $('#home-old-view').prop('hidden', !hasRecords);
     }).catch(function () {
       $('.zf-stat__value').text('0');
     });
@@ -294,11 +346,40 @@
    * @param {string} text 原始回答
    * @returns {string} HTML
    */
+  /**
+   * 将回答文本渲染为带分节标题、步骤悬挂缩进与提示脚注的 HTML。
+   * 先整体转义，再用白名单小节名分块，避免把正文普通【】拆成标题。
+   */
   function answerHtml(text) {
-    var html = ZF.escape(text || '')
-      .replace(/【([^】]+)】/g, '<span class="zf-ans__sec">$1</span>')
-      .replace(/(^|\n)(提示：[\s\S]*)$/, '$1<span class="zf-ans__note">$2</span>');
-    return html.replace(/\n/g, '<br>');
+    var raw = ZF.escape(text || '').replace(/\r\n?/g, '\n');
+    // 在已知小节标题前后补换行，兼容模型把标题紧跟上一句输出的情况
+    raw = raw.replace(/【(初步结论|法律依据|建议步骤|推演结论|维权路径|举证提示)】/g, '\n@@SEC@@$1\n');
+    var lines = raw.split('\n');
+    var out = [];
+    var inSteps = false;
+    function closeSteps() {
+      if (inSteps) { out.push('</div>'); inSteps = false; }
+    }
+    lines.forEach(function (line) {
+      var t = line.replace(/^\s+|\s+$/g, '');
+      if (!t) { return; }
+      if (t.indexOf('@@SEC@@') === 0) {
+        closeSteps();
+        var name = t.slice(7);
+        out.push('<div class="zf-ans-heading">' + ZF.escape(name) + '</div>');
+      } else if (t.indexOf('提示：') === 0) {
+        closeSteps();
+        out.push('<div class="zf-ans-note">' + t + '</div>');
+      } else if (/^\d+\s*[.、．]\s*/.test(t) && t.length < 400) {
+        if (!inSteps) { out.push('<div class="zf-ans-steps">'); inSteps = true; }
+        out.push('<div class="zf-ans-step">' + t + '</div>');
+      } else {
+        closeSteps();
+        out.push('<p class="zf-ans-p">' + t + '</p>');
+      }
+    });
+    closeSteps();
+    return out.join('');
   }
 
   /**
@@ -363,6 +444,26 @@
   }
 
   /** 列表交互绑定（事件委托，列表内容重渲染后依然有效） */
+  var HERO_LAWS = {
+    '50': { no: '《劳动法》第五十条', src: '中华人民共和国劳动法', text: '工资应当以货币形式按月支付给劳动者本人。不得克扣或者无故拖欠劳动者的工资。' },
+    '85': { no: '《劳动合同法》第八十五条', src: '中华人民共和国劳动合同法', text: '用人单位未按照劳动合同的约定或者国家规定及时足额支付劳动者劳动报酬的，由劳动行政部门责令限期支付；逾期不支付的，责令用人单位按应付金额百分之五十以上百分之一百以下的标准向劳动者加付赔偿金。' },
+    '91': { no: '《劳动法》第九十一条', src: '中华人民共和国劳动法', text: '用人单位有下列侵害劳动者合法权益情形之一的，由劳动行政部门责令支付劳动者的工资报酬、经济补偿，并可以责令支付赔偿金：（一）克扣或者无故拖欠劳动者工资的；（二）拒不支付劳动者延长工作时间工资报酬的……' }
+  };
+  function bindHeroLawSwitch() {
+    // 离开首页（无刷新切换）时移除委托事件，避免再次进入后重复绑定
+    ZF.onPageLeave(function () { $(document).off('click.zfhome'); });
+    $(document).off('click.zfhome').on('click.zfhome', '.zf-hero-law-btn', function () {
+      var key = $(this).attr('data-law');
+      var law = HERO_LAWS[key];
+      if (!law) { return; }
+      $('#hero-law-no').text(law.no);
+      $('#hero-law-text').text(law.text);
+      $('#hero-law-src').text(law.src);
+      $('.zf-hero-law-btn').removeClass('zf-hero-law-btn--on');
+      $(this).addClass('zf-hero-law-btn--on');
+    });
+  }
+
   function bindHomeLists() {
     $('#qa-list')
       .on('click', '.zf-home-item', function (e) {

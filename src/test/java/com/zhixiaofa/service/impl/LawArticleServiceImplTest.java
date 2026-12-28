@@ -157,15 +157,20 @@ class LawArticleServiceImplTest {
     }
 
     @Test
-    @DisplayName("分类列表：只返回库中有法条的分类，并保持预设业务顺序")
+    @DisplayName("分类列表：返回完整预设业务顺序，库中额外分类追加到末尾")
     void categoriesAndStats() {
-        // 库中实际只有 3 个分类，且 DAO 返回顺序被打乱
-        when(lawDao.listCategories()).thenReturn(List.of("社会保险", "工资报酬", "劳动合同"));
-        assertEquals(List.of("劳动合同", "工资报酬", "社会保险"), service.listCategories());
+        // 预设 7 个业务分类按固定顺序返回（保留空分类，筛选下拉始终完整）
+        List<String> preset = List.of("劳动合同", "劳动报酬", "工作时间与休息休假",
+                "社会保险", "解除与终止", "保密与竞业限制", "其他");
+        assertEquals(preset, service.listCategories());
 
-        // 空分类不会出现在下拉里
-        when(lawDao.listCategories()).thenReturn(List.of());
-        assertTrue(service.listCategories().isEmpty());
+        // 库中若出现预设之外的分类，追加到末尾；预设内的分类不重复
+        when(lawDao.listCategories()).thenReturn(List.of("社会保险", "工资报酬", "劳动合同"));
+        List<String> withExtra = service.listCategories();
+        assertEquals(8, withExtra.size());
+        assertEquals("工资报酬", withExtra.get(7));
+        // 预设分类仍然只有一份
+        assertEquals(1, withExtra.stream().filter("劳动合同"::equals).count());
 
         when(lawDao.countGroupByCategory()).thenReturn(Collections.emptyList());
         assertNotNull(service.categoryStats());

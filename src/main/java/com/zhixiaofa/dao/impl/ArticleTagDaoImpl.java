@@ -111,4 +111,36 @@ public class ArticleTagDaoImpl implements ArticleTagDao {
                         "SELECT t.name FROM article_tag at INNER JOIN knowledge_tag t ON at.tag_id = t.id"
                                 + " WHERE at.article_id = ? ORDER BY t.id", rs -> rs.getString(1), articleId);
     }
+
+    @Override
+    public java.util.Map<Long, java.util.List<String>> findTagNamesByArticleIds(java.util.List<Long> articleIds) {
+        // 批量版：用 IN (?,?,...) 一次取回多篇文章的标签，避免 N+1 查询
+        java.util.Map<Long, java.util.List<String>> grouped = new java.util.LinkedHashMap<>();
+        if (articleIds == null || articleIds.isEmpty()) {
+            return grouped;
+        }
+        StringBuilder placeholders = new StringBuilder();
+        Object[] args = new Object[articleIds.size()];
+        for (int i = 0; i < articleIds.size(); i++) {
+            if (i > 0) {
+                placeholders.append(',');
+            }
+            placeholders.append('?');
+            args[i] = articleIds.get(i);
+        }
+        java.util.List<Object[]> rows = JdbcExecutor.queryList(null,
+                "SELECT at.article_id, t.name FROM article_tag at INNER JOIN knowledge_tag t ON at.tag_id = t.id"
+                        + " WHERE at.article_id IN (" + placeholders + ") ORDER BY at.article_id, t.id",
+                rs -> new Object[]{rs.getLong(1), rs.getString(2)}, args);
+        for (Object[] row : rows) {
+            Long articleId = (Long) row[0];
+            java.util.List<String> names = grouped.get(articleId);
+            if (names == null) {
+                names = new java.util.ArrayList<>();
+                grouped.put(articleId, names);
+            }
+            names.add((String) row[1]);
+        }
+        return grouped;
+    }
 }

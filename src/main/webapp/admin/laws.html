@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="../vendor/bootstrap/bootstrap.min.css">
   <link rel="stylesheet" href="../vendor/bootstrap-icons/bootstrap-icons.min.css">
   <link rel="stylesheet" href="../vendor/bootstrap-table/bootstrap-table.min.css">
-  <link rel="stylesheet" href="../css/app.css?v=20261021e">
+  <link rel="stylesheet" href="../css/app.css?v=20261228spj">
 </head>
 <body class="zf-admin-page zf-theme-ink">
 
@@ -134,8 +134,8 @@
 <script src="../vendor/bootstrap/bootstrap.bundle.min.js"></script>
 <script src="../vendor/bootstrap-table/bootstrap-table.min.js"></script>
 <script src="../vendor/bootstrap-table/bootstrap-table-zh-CN.min.js"></script>
-<script src="../js/common.js?v=20261021e"></script>
-<script src="admin-common.js?v=20261021e"></script>
+<script src="../js/common.js?v=20261228spj"></script>
+<script src="admin-common.js?v=20261228spj"></script>
 <script>
 /**
  * @file laws.html —— 法律管理
@@ -179,14 +179,28 @@
   /* ---------------- 国家法律法规数据库同步 ---------------- */
 
   var syncTimer = null;
+  /** 离开页面后置为 true，终止同步状态轮询（无刷新切换后旧轮询不再继续） */
+  var syncStopped = false;
+
+  // 站内无刷新切换离开本页时停止轮询
+  ZF.onPageLeave(function () {
+    syncStopped = true;
+    if (syncTimer) { window.clearTimeout(syncTimer); syncTimer = null; }
+  });
 
   /** 初始化同步：加载状态 + 绑定按钮 */
   function initSync() {
     loadSyncStatus();
     $('#sync-btn').on('click', function () {
       var $btn = $(this);
-      ZF.confirm('将从国家法律法规数据库抓取最新法规清单与条文结构（耗时约 1 分钟）。\n\n'
-        + '同步只更新元数据与条文骨架，不会覆盖已导入的正文和序号。确定继续？').then(function (ok) {
+      ZF.confirm('将按「职场新人法规」对官网（国家法律法规数据库）做一次镜像同步（耗时约 1 分钟）。\n\n'
+        + '· 白名单 22 部职场新人核心法规（入职签合同/试用期/工资/社保/工时休假/工伤/女职工/离职补偿/劳动仲裁）\n'
+        + '· 官网有的白名单法规全部收录；官网查不到的库内法规整部删除（先整表备份 law_article_bak_sync，被问答引用的跳过）\n'
+        + '· 已在库且官网仍有的法规正文与序号不会被覆盖；其中被整条删除的条文会按官网目录补回\n\n确定继续？', {
+          title: '确认镜像同步',
+          okText: '开始同步',
+          danger: false   // 文案里说明「整部删除」只是同步规则，本操作不是删除动作，别套朱色删除按钮
+        }).then(function (ok) {
         if (!ok) { return; }
         ZF.btnLoading($btn, true, '启动中…');
         ZF.post('/law-articles/sync', {}).then(function (r) {
@@ -219,8 +233,13 @@
     } else {
       ZF.btnLoading($btn, false, '立即同步');
       if (s.lastSyncTime) {
-        $info.html('<i class="bi bi-clock-history"></i> 上次同步：' + ZF.escape(s.lastSyncTime) +
-          ' · ' + (s.lastArticleCount || 0) + ' 条');
+        var syncText = '上次同步：' + ZF.escape(s.lastSyncTime) +
+          ' · 职场新人法规 ' + (s.lastLawCount || 0) + ' 部' +
+          ' · 库内条文 ' + (s.lastArticleCount || 0) + ' 条';
+        if (s.lastFillResult && s.lastFillResult !== '尚未执行') {
+          syncText += ' · ' + ZF.escape(s.lastFillResult);
+        }
+        $info.html('<i class="bi bi-clock-history"></i> ' + syncText);
       } else {
         $info.html('<i class="bi bi-cloud-arrow-down"></i> 尚未同步');
       }
@@ -231,7 +250,9 @@
   function startPolling() {
     var tries = 0;
     var poll = function () {
+      if (syncStopped) { return; }
       ZF.get('/law-articles/sync/status', null, { silent: true }).then(function (s) {
+        if (syncStopped) { return; }
         renderSyncStatus(s);
         if (s && s.running) {
           if (++tries > 300) {
@@ -240,11 +261,15 @@
           }
           syncTimer = setTimeout(poll, 2000);
         } else {
-          if (s && s.lastResult) { ZF.toast(s.lastResult, 'success'); }
+          if (s && s.lastResult) {
+            var doneMsg = s.lastResult;
+            if (s.lastFillResult && s.lastFillResult !== '尚未执行') { doneMsg += '；' + s.lastFillResult; }
+            ZF.toast(doneMsg, 'success');
+          }
           $('#law-table').bootstrapTable('refresh');
           loadCategories();
         }
-      }).catch(function () { syncTimer = setTimeout(poll, 3000); });
+      }).catch(function () { if (!syncStopped) { syncTimer = setTimeout(poll, 3000); } });
     };
     poll();
   }

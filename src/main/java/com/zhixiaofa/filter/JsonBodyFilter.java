@@ -4,9 +4,14 @@ import javax.servlet.Filter;
 import javax.servlet.FilterChain;
 import javax.servlet.FilterConfig;
 import javax.servlet.ServletException;
+import com.zhixiaofa.common.Result;
+import com.zhixiaofa.common.ResultCode;
+import com.zhixiaofa.util.JsonUtil;
+
 import javax.servlet.ServletRequest;
 import javax.servlet.ServletResponse;
 import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
 /**
@@ -32,7 +37,29 @@ public class JsonBodyFilter implements Filter {
             HttpServletRequest req = (HttpServletRequest) request;
             String contentType = req.getContentType();
             if (contentType != null && contentType.toLowerCase().contains("application/json")) {
-                chain.doFilter(new JsonRequestWrapper(req), response);
+                try {
+                    JsonRequestWrapper wrapped = new JsonRequestWrapper(req);
+                    if (wrapped.isJsonInvalid()) {
+                        HttpServletResponse errResp = (HttpServletResponse) response;
+                        errResp.setStatus(400);
+                        errResp.setContentType("application/json;charset=UTF-8");
+                        errResp.setCharacterEncoding("UTF-8");
+                        errResp.getWriter().write(JsonUtil.toJson(Result.error(ResultCode.JSON_ERROR,
+                                "请求体不是合法的 JSON，请检查格式")));
+                        errResp.getWriter().flush();
+                        return;
+                    }
+                    chain.doFilter(wrapped, response);
+                } catch (JsonRequestWrapper.BodyTooLargeException e) {
+                    // 请求体超限：直接返回统一 JSON 结构，避免异常堆栈暴露到前端
+                    HttpServletResponse resp = (HttpServletResponse) response;
+                    resp.setStatus(413);
+                    resp.setContentType("application/json;charset=UTF-8");
+                    resp.setCharacterEncoding("UTF-8");
+                    resp.getWriter().write(JsonUtil.toJson(Result.error(ResultCode.PARAM_ERROR,
+                            "请求内容过大，请控制在 2MB 以内")));
+                    resp.getWriter().flush();
+                }
                 return;
             }
         }

@@ -65,7 +65,7 @@ public class FavoriteServiceImpl implements FavoriteService {
     @Override
     public boolean add(Long userId, String targetType, Long targetId) {
         String type = normalizeType(targetType);
-        checkTargetExists(type, targetId);
+        checkTargetExists(type, targetId, userId);
         if (favoriteDao.exists(userId, type, targetId)) {
             return true;
         }
@@ -137,22 +137,32 @@ public class FavoriteServiceImpl implements FavoriteService {
         return t;
     }
 
-    /** 校验被收藏对象确实存在，避免脏关联 */
-    private void checkTargetExists(String type, Long targetId) {
+    /**
+     * 校验被收藏对象确实存在且对当前用户可见，避免脏关联与越权收藏。
+     *
+     * <p>QA（个人问答）与 DOC（个人文书）属于私有数据：只能收藏自己的记录；
+     * 收藏他人记录不但会建立指向他人数据的关联，还会在收藏列表里通过 fillTarget
+     * 把对方的标题/摘要泄出来。因此这里统一按「不存在」拒绝，不暴露对方记录是否存在。</p>
+     */
+    private void checkTargetExists(String type, Long targetId, Long userId) {
         boolean exists;
         switch (type) {
-            case "QA":
-                exists = qaDao.findById(targetId) != null;
+            case "QA": {
+                QaRecord qa = qaDao.findById(targetId);
+                exists = qa != null && userId != null && userId.equals(qa.getUserId());
                 break;
+            }
             case "ARTICLE":
                 exists = articleDao.findById(targetId) != null;
                 break;
             case "LAW":
                 exists = lawDao.findById(targetId) != null;
                 break;
-            case "DOC":
-                exists = docDao.findById(targetId) != null;
+            case "DOC": {
+                DocRecord doc = docDao.findById(targetId);
+                exists = doc != null && userId != null && userId.equals(doc.getUserId());
                 break;
+            }
             default:
                 exists = false;
         }
@@ -161,12 +171,12 @@ public class FavoriteServiceImpl implements FavoriteService {
         }
     }
 
-    /** 回填标题与摘要，前端列表直接可用 */
+    /** 回填标题与摘要，前端列表直接可用（仅回填归属当前用户的私有对象，防历史脏数据泄露） */
     private void fillTarget(Favorite f) {
         switch (f.getTargetType()) {
             case "QA": {
                 QaRecord qa = qaDao.findById(f.getTargetId());
-                if (qa != null) {
+                if (qa != null && f.getUserId() != null && f.getUserId().equals(qa.getUserId())) {
                     f.setTargetTitle(StringUtil.abbreviate(qa.getQuestion(), 40));
                     f.setTargetSummary(StringUtil.abbreviate(qa.getAnswer(), 80));
                 }
@@ -190,7 +200,7 @@ public class FavoriteServiceImpl implements FavoriteService {
             }
             case "DOC": {
                 DocRecord d = docDao.findById(f.getTargetId());
-                if (d != null) {
+                if (d != null && f.getUserId() != null && f.getUserId().equals(d.getUserId())) {
                     f.setTargetTitle(d.getTitle());
                     f.setTargetSummary(StringUtil.abbreviate(d.getContent(), 80));
                 }

@@ -44,31 +44,29 @@ import java.util.Set;
  */
 public class JsonRequestWrapper extends HttpServletRequestWrapper {
 
+    /** 请求体最大字节数（2MB）：合同正文上限 15000 字，正常业务请求远小于此；超出直接拒绝，避免 OOM */
+    public static final int MAX_BODY_BYTES = 2 * 1024 * 1024;
+
+    /** 请求体超过 {@link #MAX_BODY_BYTES} 时抛出，由 JsonBodyFilter 转成 JSON 413 响应 */
+    public static class BodyTooLargeException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        public BodyTooLargeException(String message) {
+            super(message);
+        }
+    }
+
     /** 缓存的原始请求体 */
     private final String cachedBody;
     /** JSON 顶层标量字段 */
     private final Map<String, String> jsonParams = new LinkedHashMap<>();
+    /** 请求体声明为 JSON 但解析失败（语法非法） */
+    private boolean jsonInvalid = false;
 
     @SuppressWarnings("unchecked")
     public JsonRequestWrapper(HttpServletRequest request) throws IOException {
         super(request);
-        StringBuilder sb = new StringBuilder();
-        if (request.getReader() != null) {
-            try (BufferedReader reader = request.getReader()) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    sb.append(line);
-                }
-            }
-        } else {
-            // 极少数容器下 getReader 不可用，退回字节流
-            byte[] buf = new byte[4096];
-            int n;
-            while ((n = request.getInputStream().read(buf)) > 0) {
-                sb.append(new String(buf, 0, n, StandardCharsets.UTF_8));
-            }
-        }
-        this.cachedBody = sb.toString();
+        this.cachedBody = readBody(request);
 
         if (StringUtil.isNotEmpty(cachedBody) && cachedBody.trim().startsWith("{")) {
             try {
@@ -83,14 +81,75 @@ public class JsonRequestWrapper extends HttpServletRequestWrapper {
                     }
                 }
             } catch (RuntimeException ignore) {
-                // JSON 格式非法时不抛异常，交给 Servlet 的参数校验统一报错
+                // 记录非法 JSON 标记，由 JsonBodyFilter 直接返回明确的 400 / 10402，而不是伪装成“参数不能为空”
+                this.jsonInvalid = true;
             }
         }
+    }
+
+    /**
+     * 读取原始请求体并统一按 UTF-8 解码。
+     *
+     * <p><b>为什么不用 {@code request.getReader()}</b>：它使用容器当前字符编码，
+     * 而 {@code application/json} 不带 {@code charset} 参数时（curl、Postman 等客户端常见），
+     * Tomcat 7 默认按 ISO-8859-1 解码，请求体里的中文会变成乱码
+     * （如「邮箱验证用户」→「é®ç®±éªè¯ç¨æ·」）。JSON 规范（RFC 8259）规定文本编码为 UTF-8，
+     * 这里直接读字节流按 UTF-8 解码：不依赖调用方是否写 charset，也不依赖过滤器执行顺序。</p>
+     */
+    private static String readBody(HttpServletRequest request) throws IOException {
+        // 先看 Content-Length（若有）快速拒绝明显超限的请求，避免白读入内存
+        long declared = request.getContentLength();
+        if (declared > MAX_BODY_BYTES) {
+            throw new BodyTooLargeException("请求内容过大");
+        }
+        ServletInputStream in = null;
+        try {
+            in = request.getInputStream();
+        } catch (IOException | IllegalStateException ignore) {
+            // 流不可用（部分容器/测试替身）时退回 getReader
+        }
+        if (in != null) {
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            int total = 0;
+            while ((n = in.read(buf)) > 0) {
+                total += n;
+                if (total > MAX_BODY_BYTES) {
+                    throw new BodyTooLargeException("请求内容过大");
+                }
+                bos.write(buf, 0, n);
+            }
+            String s = new String(bos.toByteArray(), StandardCharsets.UTF_8);
+            if (!s.isEmpty() && s.charAt(0) == '\uFEFF') {
+                s = s.substring(1);   // 去掉 UTF-8 BOM
+            }
+            return s;
+        }
+        StringBuilder sb = new StringBuilder();
+        BufferedReader reader = request.getReader();
+        if (reader != null) {
+            try (BufferedReader r = reader) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    sb.append(line);
+                    if (sb.length() > MAX_BODY_BYTES) {
+                        throw new BodyTooLargeException("请求内容过大");
+                    }
+                }
+            }
+        }
+        return sb.toString();
     }
 
     /** @return 缓存的原始请求体（供 Servlet 解析嵌套结构） */
     public String getCachedBody() {
         return cachedBody;
+    }
+
+    /** @return 请求体是否为语法非法的 JSON */
+    public boolean isJsonInvalid() {
+        return jsonInvalid;
     }
 
     @Override

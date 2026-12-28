@@ -83,8 +83,8 @@ public interface UserService {
     /**
      * 发送「找回密码」验证码到邮箱。
      *
-     * <p>本方法<b>不区分</b>「邮箱未绑定任何账号」与「发送成功」—— 两种情况都正常返回，
-     * 由调用方给出同一句提示。否则这个匿名接口就成了一台账号枚举机。</p>
+     * <p>邮箱未绑定任何账号时抛出 {@code USER_NOT_FOUND}（明确提示），绑定账号被禁用时抛出
+     * {@code ACCOUNT_DISABLED}；两种情况都不落库、不发信。只有真正发信成功才正常返回。</p>
      *
      * @param email    邮箱
      * @param clientIp 发起请求的客户端 IP，用于按 IP 限流；取不到可传 null

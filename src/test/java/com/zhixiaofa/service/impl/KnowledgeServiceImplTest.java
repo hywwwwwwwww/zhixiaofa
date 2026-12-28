@@ -81,11 +81,14 @@ class KnowledgeServiceImplTest {
     @DisplayName("文章分页：返回数据并补齐标签")
     void articlePageWithTags() {
         when(articleDao.countByCondition(any(), any(), any())).thenReturn(1L);
-        when(articleDao.findByCondition(any(), any(), any(), anyInt(), anyInt()))
+        when(articleDao.findByCondition(any(), any(), any(), anyInt(), anyInt(), any(), any()))
                 .thenReturn(List.of(article()));
-        when(articleTagDao.findTagNamesByArticleId(1L)).thenReturn(List.of("试用期", "劳动合同"));
+        // 分页改为批量补齐标签（一次 IN 查询），不再逐篇查询
+        when(articleTagDao.findTagNamesByArticleIds(anyList()))
+                .thenReturn(Map.of(1L, List.of("试用期", "劳动合同")));
         PageResult<KnowledgeArticle> page = service.articlePage(null, null, 1, 1, 10);
         assertEquals(2, page.getList().get(0).getTags().size());
+        verify(articleTagDao, never()).findTagNamesByArticleId(anyLong());
     }
 
     @Test
@@ -103,6 +106,25 @@ class KnowledgeServiceImplTest {
     void articleDetailMissing() {
         when(articleDao.findById(9L)).thenReturn(null);
         assertThrows(BizException.class, () -> service.articleDetail(9L));
+    }
+
+    @Test
+    @DisplayName("未发布草稿：普通用户按不存在处理（详情/点赞/导读均拒），管理员可预览")
+    void draftHiddenFromPublic() {
+        KnowledgeArticle draft = article();
+        draft.setStatus(0);
+        when(articleDao.findById(2L)).thenReturn(draft);
+        when(articleTagDao.findTagNamesByArticleId(2L)).thenReturn(List.of());
+
+        assertThrows(BizException.class, () -> service.articleDetail(2L));
+        assertThrows(BizException.class, () -> service.likeArticle(2L));
+        assertThrows(BizException.class, () -> service.articleGuide(2L));
+        verify(articleDao, never()).incrementView(2L);
+        verify(articleDao, never()).incrementLike(2L);
+
+        // 管理员（includeUnpublished=true）可预览草稿
+        assertNotNull(service.articleDetail(2L, true));
+        verify(articleDao).incrementView(2L);
     }
 
     @Test
@@ -258,5 +280,27 @@ class KnowledgeServiceImplTest {
     void quizByCategoryFallback() {
         service.quizByCategory(null);
         verify(quizDao).findRandom(10);
+    }
+
+    @Test
+    @DisplayName("抽题结果序列化后不包含 correctOption 键（答案不下发）")
+    void quizRandomJsonHidesAnswerKey() {
+        QuizQuestion q = quiz(1L, "B");
+        when(quizDao.findRandom(10)).thenReturn(new java.util.ArrayList<>(List.of(q)));
+        List<QuizQuestion> list = service.quizRandom(10);
+        String json = com.zhixiaofa.util.JsonUtil.toJson(list);
+        assertFalse(json.contains("correctOption"), "抽题 JSON 不应出现正确答案字段: " + json);
+        assertFalse(json.contains("explanation"), "抽题 JSON 不应出现解析字段（解析含答案）: " + json);
+        assertTrue(json.contains("optionA"));
+    }
+
+    @Test
+    @DisplayName("题库分类统计：取题库表的分类分组，而非文章分类")
+    void quizCategoryStatsFromQuizDao() {
+        List<Map<String, Object>> rows = List.of(Map.of("label", "劳动合同", "value", 5));
+        when(quizDao.countGroupByCategory()).thenReturn(rows);
+        assertEquals(rows, service.quizCategoryStats());
+        verify(quizDao).countGroupByCategory();
+        verify(articleDao, never()).countGroupByCategory();
     }
 }

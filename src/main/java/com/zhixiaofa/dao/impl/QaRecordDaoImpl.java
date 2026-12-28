@@ -34,6 +34,7 @@ public class QaRecordDaoImpl implements QaRecordDao {
         QaRecord x = new QaRecord();
         x.setId(ResultSets.getLong(rs, "id"));
         x.setUserId(ResultSets.getLong(rs, "user_id"));
+        x.setConversationId(ResultSets.getString(rs, "conversation_id"));
         x.setQuestion(ResultSets.getString(rs, "question"));
         x.setAnswer(ResultSets.getString(rs, "answer"));
         x.setCategory(ResultSets.getString(rs, "category"));
@@ -65,13 +66,13 @@ public class QaRecordDaoImpl implements QaRecordDao {
     @Override
     public Long insert(QaRecord entity) {
         // 新增，返回自增主键
-        return JdbcExecutor.insertAndReturnKey(null, "INSERT INTO qa_record (user_id, question, answer, category, status, like_count, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", entity.getUserId(), entity.getQuestion(), entity.getAnswer(), entity.getCategory(), entity.getStatus(), entity.getLikeCount(), entity.getCreatedAt(), entity.getUpdatedAt());
+        return JdbcExecutor.insertAndReturnKey(null, "INSERT INTO qa_record (user_id, conversation_id, question, answer, category, status, like_count, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", entity.getUserId(), entity.getConversationId(), entity.getQuestion(), entity.getAnswer(), entity.getCategory(), entity.getStatus(), entity.getLikeCount(), entity.getCreatedAt(), entity.getUpdatedAt());
     }
 
     @Override
     public int update(QaRecord entity) {
         // 按主键更新全部字段
-        return JdbcExecutor.update(null, "UPDATE qa_record SET user_id = ?, question = ?, answer = ?, category = ?, status = ?, like_count = ?, created_at = ?, updated_at = ? WHERE id = ?", entity.getUserId(), entity.getQuestion(), entity.getAnswer(), entity.getCategory(), entity.getStatus(), entity.getLikeCount(), entity.getCreatedAt(), entity.getUpdatedAt(), entity.getId());
+        return JdbcExecutor.update(null, "UPDATE qa_record SET user_id = ?, conversation_id = ?, question = ?, answer = ?, category = ?, status = ?, like_count = ?, created_at = ?, updated_at = ? WHERE id = ?", entity.getUserId(), entity.getConversationId(), entity.getQuestion(), entity.getAnswer(), entity.getCategory(), entity.getStatus(), entity.getLikeCount(), entity.getCreatedAt(), entity.getUpdatedAt(), entity.getId());
     }
 
     @Override
@@ -118,6 +119,36 @@ public class QaRecordDaoImpl implements QaRecordDao {
         return JdbcExecutor.queryCount(null, "SELECT COUNT(*) FROM qa_record WHERE user_id = ?", userId);
     }
 
+    /** LIKE 参数转义：用户输入里的 % _ \\ 按字面量匹配（MySQL 默认反斜杠为转义符） */
+    private static String likeArg(String keyword) {
+        String k = keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return "%" + k + "%";
+    }
+
+    @Override
+    public java.util.List<QaRecord> findByUserIdAndKeyword(Long userId, String keyword, int offset, int limit) {
+        // 某用户按关键词搜索：问题或回答包含关键词即可（服务端搜索，不受前端已加载条数限制）
+        return JdbcExecutor.queryList(null,
+                "SELECT * FROM qa_record WHERE user_id = ? AND (question LIKE ? OR answer LIKE ?) ORDER BY id DESC LIMIT ?, ?",
+                MAPPER, userId, likeArg(keyword), likeArg(keyword), offset, limit);
+    }
+
+    @Override
+    public long countByUserIdAndKeyword(Long userId, String keyword) {
+        return JdbcExecutor.queryCount(null,
+                "SELECT COUNT(*) FROM qa_record WHERE user_id = ? AND (question LIKE ? OR answer LIKE ?)",
+                userId, likeArg(keyword), likeArg(keyword));
+    }
+
+    @Override
+    public java.util.List<QaRecord> findRecentByConversation(Long userId, String conversationId, int limit) {
+        // 同一对话最近的若干条（倒序返回，最新在前）
+        int n = Math.max(1, Math.min(limit, 10));
+        return JdbcExecutor.queryList(null,
+                "SELECT * FROM qa_record WHERE user_id = ? AND conversation_id = ? ORDER BY id DESC LIMIT ?",
+                MAPPER, userId, conversationId, n);
+    }
+
     /** 问答列表可排序的列：前端列名 → 真实列名（白名单，防止 SQL 注入） */
     private static final java.util.Map<String, String> SORTABLE = java.util.Map.of(
             "id", "q.id",
@@ -136,8 +167,7 @@ public class QaRecordDaoImpl implements QaRecordDao {
     public java.util.List<QaRecord> findByCondition(String keyword, String category, Integer status,
                                                      int offset, int limit, String sortName, String sortOrder) {
         // 后台问答分页（关联用户昵称 + 可选排序）
-        SqlBuilder sb = SqlBuilder.of()
-                        .andLike("q.question, q.answer", keyword)
+        SqlBuilder sb = keywordFilter(SqlBuilder.of(), keyword)
                         .andEq("q.category", category)
                         .andEq("q.status", status);
                 return JdbcExecutor.queryList(null,
@@ -151,8 +181,7 @@ public class QaRecordDaoImpl implements QaRecordDao {
     @Override
     public long countByCondition(String keyword, String category, Integer status) {
         // 后台问答条件计数
-        SqlBuilder sb = SqlBuilder.of()
-                        .andLike("q.question, q.answer", keyword)
+        SqlBuilder sb = keywordFilter(SqlBuilder.of(), keyword)
                         .andEq("q.category", category)
                         .andEq("q.status", status);
                 return JdbcExecutor.queryCount(null,
@@ -187,5 +216,16 @@ public class QaRecordDaoImpl implements QaRecordDao {
     public java.util.List<java.util.Map<String, Object>> topQuestions(int limit) {
         // 热门问题榜（柱状图）
         return JdbcExecutor.queryList(null, "SELECT LEFT(question, 20) AS label, like_count AS value FROM qa_record ORDER BY like_count DESC LIMIT ?", STATS_MAPPER, limit);
+    }
+
+    /**
+     * 问答关键词条件：优先走 ngram 全文索引（MATCH ... AGAINST）；
+     * ngram 最小分词长度为 2，单字关键词仍回落到 LIKE 兜底，避免漏召回。
+     */
+    private static SqlBuilder keywordFilter(SqlBuilder sb, String keyword) {
+        if (keyword != null && keyword.trim().length() >= 2) {
+            return sb.andMatch("q.question, q.answer", keyword);
+        }
+        return sb.andLike("q.question, q.answer", keyword);
     }
 }

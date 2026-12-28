@@ -196,9 +196,10 @@ public final class AiConfig {
      * 工作目录是 {@code target/tomcat}，配置写到那里会被 {@code mvn clean} 一起删掉，
      * 用户下次就找不到自己的配置了。</p>
      *
-     * <p>包内可见：{@link MailConfig} 用同一套外部配置目录，避免复制这段路径逻辑。</p>
+     * <p>公开静态：{@link MailConfig}、{@link com.zhixiaofa.service.LawContentFillService}
+     * 共用这套目录定位，避免各自复制「向上找 pom.xml」的路径逻辑。</p>
      */
-    static File projectRoot() {
+    public static File projectRoot() {
         File d = new File(System.getProperty("user.dir", ".")).getAbsoluteFile();
         File cur = d;
         for (int i = 0; i < 6 && cur != null; i++) {
@@ -238,9 +239,16 @@ public final class AiConfig {
      * 而不是等某次问答静默退回规则拼装后才一头雾水。
      */
     private static void validate(Map<String, String> m) throws IllegalArgumentException {
-        String base = m.getOrDefault("ai.baseUrl", "");
-        if (!base.isEmpty() && !(base.startsWith("http://") || base.startsWith("https://"))) {
-            throw new IllegalArgumentException("ai.baseUrl 必须以 http:// 或 https:// 开头");
+        String base = m.getOrDefault("ai.baseUrl", "").trim();
+        if (!base.isEmpty()) {
+            // 安全：强制 https，避免 apiKey 通过明文 HTTP 泄露；仅本机回环地址允许 http（本地 mock / 调试）
+            boolean isHttps = base.regionMatches(true, 0, "https://", 0, 8);
+            boolean isLoopbackHttp = base.regionMatches(true, 0, "http://localhost", 0, 16)
+                    || base.regionMatches(true, 0, "http://127.0.0.1", 0, 16)
+                    || base.regionMatches(true, 0, "http://[::1]", 0, 12);
+            if (!isHttps && !isLoopbackHttp) {
+                throw new IllegalArgumentException("ai.baseUrl 必须以 https:// 开头（仅本机调试允许 http://localhost / http://127.0.0.1）");
+            }
         }
         if (!m.getOrDefault("ai.model", "").isEmpty()
                 && m.getOrDefault("ai.baseUrl", "").isEmpty()) {

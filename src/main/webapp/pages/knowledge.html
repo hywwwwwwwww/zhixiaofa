@@ -8,7 +8,7 @@
 <link rel="shortcut icon" href="../favicon.ico">
 <link rel="stylesheet" href="../vendor/bootstrap/bootstrap.min.css">
   <link rel="stylesheet" href="../vendor/bootstrap-icons/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="../css/app.css?v=20261021e">
+  <link rel="stylesheet" href="../css/app.css?v=20261228spj">
 </head>
 <body class="zf-theme-ink">
 
@@ -83,7 +83,7 @@
 
 <script src="../vendor/jquery/jquery.min.js"></script>
 <script src="../vendor/bootstrap/bootstrap.bundle.min.js"></script>
-<script src="../js/common.js?v=20261021e"></script>
+<script src="../js/common.js?v=20261228spj"></script>
 <script>
 /**
  * @file knowledge.html —— 普法知识广场
@@ -224,6 +224,12 @@
         openArticle($(this).attr('data-id'));
       }
     });
+
+    // 深链：?id=123 直接打开文章详情弹窗（来自个人中心收藏等入口）
+    var dm = /[?&]id=(\d+)/.exec(window.location.search || '');
+    if (dm) {
+      openArticle(parseInt(dm[1], 10));
+    }
 
     // AI 导读：POST 会调模型（登录态由 AuthFilter 兜住），结果缓存在 currentArticle._guide
     $('#article-guide').on('click', function () {
@@ -383,6 +389,21 @@
     $('#quiz-card').on('click', '#quiz-retry', startQuiz);
   }
 
+  /**
+   * 把自测区滚到顶栏下方。
+   * 「开始自测」按钮在文章列表下方的卡片底部，抽题后题目是在按钮下方往下长的，
+   * 不滚动的话首题落在视口之外，用户还得手动往下滑才能看到题目。
+   * 顶部栏是 sticky（高约 61px），所以按它的实际高度扣掉偏移再留 12px 余量。
+   */
+  function scrollToQuiz() {
+    var el = document.getElementById('quiz-card');
+    if (!el) { return; }
+    var bar = document.querySelector('.zf-topbar');
+    var offset = bar ? Math.round(bar.getBoundingClientRect().height) : 0;
+    var top = el.getBoundingClientRect().top + window.pageYOffset - offset - 12;
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }
+
   /** 开始自测：抽题并渲染作答界面 */
   function startQuiz() {
     ZF.btnLoading($('#quiz-start'), true, '抽题中…');
@@ -393,6 +414,7 @@
       }
       quizQuestions = qs;
       renderQuiz(qs);
+      scrollToQuiz();
     }).catch(function () {
       ZF.renderEmpty('#quiz-card', '抽题失败，请重试');
     }).then(function () {
@@ -446,6 +468,7 @@
     ZF.btnLoading($btn, true, '阅卷中…');
     ZF.post('/quiz/submit', { answers: answers }).then(function (res) {
       renderQuizResult(res);
+      scrollToQuiz();
       ZF.toast('得分 ' + res.score + ' 分（' + (res.level || '') + '）', 'success');
     }).catch(function () { /* 统一提示 */ }).then(function () {
       ZF.btnLoading($btn, false);

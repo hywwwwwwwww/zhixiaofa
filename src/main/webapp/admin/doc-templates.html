@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="../vendor/bootstrap/bootstrap.min.css">
   <link rel="stylesheet" href="../vendor/bootstrap-icons/bootstrap-icons.min.css">
   <link rel="stylesheet" href="../vendor/bootstrap-table/bootstrap-table.min.css">
-  <link rel="stylesheet" href="../css/app.css?v=20261021e">
+  <link rel="stylesheet" href="../css/app.css?v=20261228spj">
 </head>
 <body class="zf-admin-page zf-theme-ink">
 
@@ -126,8 +126,8 @@
 <script src="../vendor/bootstrap/bootstrap.bundle.min.js"></script>
 <script src="../vendor/bootstrap-table/bootstrap-table.min.js"></script>
 <script src="../vendor/bootstrap-table/bootstrap-table-zh-CN.min.js"></script>
-<script src="../js/common.js?v=20261021e"></script>
-<script src="admin-common.js?v=20261021e"></script>
+<script src="../js/common.js?v=20261228spj"></script>
+<script src="admin-common.js?v=20261228spj"></script>
 <script>
 /**
  * @file doc-templates.html —— 文书模板管理
@@ -377,7 +377,7 @@
 
   /** 删除模板（被用户使用时会返回业务错误，由底层统一提示透出） */
   function removeTpl(row) {
-    ZF.confirm('确定删除模板「' + ZF.escape(row.name || '') + '」吗？此操作不可恢复。').then(function (ok) {
+    ZF.confirm('确定删除模板「' + (row.name || '') + '」吗？此操作不可恢复。').then(function (ok) {
       if (!ok) { return; }
       ZF.del('/doc-templates/' + row.id).then(function () {
         ZF.toast('已删除', 'success');

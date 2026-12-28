@@ -69,7 +69,9 @@
   ZF.renderAdminSidebar = function (key, user) {
 
     if ($('.zf-sidebar').length) {
-      return; // 已渲染，避免重复插入
+      // 站内无刷新切换时侧栏常驻，只移动当前项高亮，不重建 DOM
+      if (ZF.updateSidebarActive) { ZF.updateSidebarActive(key); }
+      return;
     }
     activeKey = key || '';
 
@@ -84,7 +86,7 @@
       html.push('<nav class="zf-sidebar__nav">');
       group.items.forEach(function (item) {
         var cls = 'zf-nav' + (item.key === activeKey ? ' zf-nav--active' : '');
-        html.push('<a class="' + cls + '" href="' + ZF.escape(item.href) + '">' +
+        html.push('<a class="' + cls + '" data-nav-key="' + item.key + '" href="' + ZF.escape(item.href) + '">' +
           '<i class="bi ' + item.icon + ' zf-nav__icon"></i>' + ZF.escape(item.text) + '</a>');
       });
       html.push('</nav>');
@@ -114,7 +116,8 @@
     var timer = null;
 
     function ensure() {
-      if (bar) { return bar; }
+      // 站内无刷新切换会整体替换 body，进度条节点随之移除：不在文档里就重新创建
+      if (bar && bar.parentNode) { return bar; }
       bar = document.createElement('div');
       bar.className = 'zf-progress';
       bar.setAttribute('aria-hidden', 'true');
@@ -179,10 +182,13 @@
         $scrim.toggleClass('zf-sidebar__scrim--show', open);
       })
       .on('click.zfdrawer', '.zf-sidebar__scrim', close)
-      .on('click.zfdrawer', '.zf-sidebar .zf-nav', function () {
+      .on('click.zfdrawer', '.zf-sidebar .zf-nav', function (e) {
         // 整页跳转：点击到新页渲染之间有一段『什么都没发生』的空窗，
         // 这条进度条就是那段时间的反馈（后端慢时尤其明显）。
-        ZF.adminProgress.start();
+        // 无刷新切换（默认已 preventDefault）时由切换逻辑自己启动进度条，避免重复重置。
+        if (!e.isDefaultPrevented()) {
+          ZF.adminProgress.start();
+        }
         close();
       })
       .on('keydown.zfdrawer', function (e) {
@@ -284,6 +290,8 @@
       // 管理端所有原生下拉统一换成自定义下拉（观感一致、弹层样式可控）；
       // 原生 select 仍在，页面里的 .val() / change / ZF.filterParams 全部照旧可用。
       if (ZF.enhanceSelect) { ZF.enhanceSelect(); }
+      // 站内无刷新切换离开本页前，销毁本页表格与图表实例
+      if (ZF.onPageLeave) { ZF.onPageLeave(ZF.disposeAdminPage); }
       return user;
     });
   };
@@ -435,6 +443,31 @@
   };
 
   window.addEventListener('resize', function () { ZF.resizeCharts(); });
+
+  /**
+   * 站内无刷新切换离开管理页前的清理：
+   *  · Bootstrap Table 会在 window 上按表格 id 挂 resize 监听，不销毁会残留旧表实例；
+   *  · ECharts 实例挂在已移除的容器上会一直占内存。
+   */
+  ZF.disposeAdminPage = function () {
+    try {
+      if ($.fn && $.fn.bootstrapTable) {
+        $('table').each(function () {
+          if ($(this).data('bootstrap.table')) {
+            try { $(this).bootstrapTable('destroy'); } catch (e) { /* 忽略 */ }
+          }
+        });
+      }
+    } catch (e2) { /* 忽略 */ }
+    for (var i = 0; i < CHARTS.length; i++) {
+      try {
+        if (CHARTS[i] && !(CHARTS[i].isDisposed && CHARTS[i].isDisposed())) {
+          CHARTS[i].dispose();
+        }
+      } catch (e3) { /* 忽略 */ }
+    }
+    CHARTS.length = 0;
+  };
 
   /* ==================================================================
    *  Bootstrap Table 统一初始化

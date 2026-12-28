@@ -29,6 +29,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * 智能法律问答业务实现。
@@ -48,8 +50,8 @@ public class QaServiceImpl implements QaService {
 
     private static final Logger log = LoggerFactory.getLogger(QaServiceImpl.class);
 
-    /** 单次召回法条上限 */
-    private static final int RECALL_LIMIT = 3;
+    /** 单次召回法条上限（5 条：两部法内容重叠时前 3 条常被挤掉，留 5 条既覆盖又不把提示词撑太胖） */
+    private static final int RECALL_LIMIT = 5;
 
     private final QaRecordDao qaDao;
     private final QaReferenceDao refDao;
@@ -78,21 +80,29 @@ public class QaServiceImpl implements QaService {
         this.favoriteDao = favoriteDao;
     }
 
-    /** 分类关键词表：用于在用户未选分类时自动归类 */
+    /** 分类关键词表：用于在用户未选分类时自动归类（第一项必须与全站标准分类名一致：劳动报酬/解除与终止/保密与竞业限制） */
     private static final String[][] CATEGORY_KEYWORDS = {
             // 顺序即优先级：越具体的分类排得越前，避免泛化词抢走具体分类。
-            // 例：「签了竞业协议但没有补偿」同时含「竞业」与「补偿」，应归到更具体的「竞业限制」；
-            //     「拖欠工资且未签劳动合同」两个分类都沾边，按维权主线归到「工资报酬」。
-            {"竞业限制", "竞业", "保密协议", "商业秘密"},
+            // 例：「签了竞业协议但没有补偿」同时含「竞业」与「补偿」，应归到更具体的「保密与竞业限制」；
+            //     「拖欠工资且未签劳动合同」两个分类都沾边，按维权主线归到「劳动报酬」。
+            {"保密与竞业限制", "竞业", "保密协议", "商业秘密"},
             {"社会保险", "社保", "公积金", "五险", "医保", "养老保险"},
-            {"工资报酬", "工资", "薪资", "拖欠", "克扣", "发薪", "劳动报酬"},
-            {"解除终止", "辞退", "解除", "离职", "裁员", "开除", "经济补偿", "赔偿金", "辞职"},
+            {"劳动报酬", "工资", "薪资", "拖欠", "克扣", "发薪", "劳动报酬"},
+            {"解除与终止", "辞退", "解除", "离职", "裁员", "开除", "经济补偿", "赔偿金", "辞职"},
             {"劳动合同", "劳动合同", "签合同", "签订合同", "试用期", "转正", "调岗", "续签", "合同"},
-            {"工时休假", "加班费", "加班", "工时", "年假", "休息日", "调休", "节假日"},
+            {"工作时间与休息休假", "加班费", "加班", "工时", "年假", "休息日", "调休", "节假日"},
     };
+
+    /** 对话 ID 格式：UUID 或前端生成的短标识，只允许字母数字与连字符，最长 36 位 */
+    private static final Pattern CONVERSATION_ID_RE = Pattern.compile("^[A-Za-z0-9_-]{1,36}$");
 
     @Override
     public QaRecord ask(Long userId, String question, String category) {
+        return ask(userId, question, category, null);
+    }
+
+    @Override
+    public QaRecord ask(Long userId, String question, String category, String conversationId) {
         if (StringUtil.isEmpty(question)) {
             throw new BizException(ResultCode.PARAM_ERROR, "问题内容不能为空");
         }
@@ -103,22 +113,43 @@ public class QaServiceImpl implements QaService {
         if (q.length() > 1000) {
             throw new BizException(ResultCode.PARAM_ERROR, "问题描述过长，请精简到 1000 字以内");
         }
-        if (StringUtil.isEmpty(category)) {
-            category = inferCategory(q);
+        // 0. 会话 ID：空 = 开启新对话（后端生成 UUID）；非法格式直接拒绝，避免把任意字符串写进库
+        String convId = StringUtil.trim(conversationId);
+        if (StringUtil.isEmpty(convId)) {
+            convId = UUID.randomUUID().toString();
+        } else if (!CONVERSATION_ID_RE.matcher(convId).matches()) {
+            throw new BizException(ResultCode.PARAM_ERROR, "对话标识格式不正确");
         }
-        // 1. 召回法条（这一步是真正决定「依据对不对」的地方，与是否接模型无关）
-        List<LawArticle> recalled = recall(q, category);
+        // 多轮上下文：同一会话内最近 3 轮问答（倒序，最新在前）；只查当前用户自己的记录
+        List<QaRecord> history = qaDao.findRecentByConversation(userId, convId, 3);
+        if (history == null) {
+            history = new ArrayList<>();
+        }
+        String lastQuestion = history.isEmpty() ? "" : StringUtil.defaultIfEmpty(history.get(0).getQuestion(), "");
+        if (StringUtil.isEmpty(category)) {
+            // 追问往往省略主语（如「那没签合同呢」），分类推断时把上一轮问题一并带上
+            category = inferCategory(q.length() <= 15 && !lastQuestion.isEmpty() ? lastQuestion + " " + q : q);
+        }
+        if (category.length() > 30) {
+            throw new BizException(ResultCode.PARAM_ERROR, "问题分类最多 30 个字符");
+        }
+        // 1. 召回法条（这一步是真正决定「依据对不对」的地方，与是否接模型无关）。
+        //    追问较短时把上一轮问题并入检索词，避免「那怎么办」这类短句召回不到相关法条。
+        String recallText = (q.length() <= 15 && !lastQuestion.isEmpty()) ? lastQuestion + " " + q : q;
+        List<LawArticle> recalled = recall(recallText, category);
         // 2. 生成回答：优先让模型基于**召回的真实法条**成文（检索增强生成），
         //    模型不可用/超时/报错时**降级为原来的规则拼装** —— 功能不会因为模型挂了而不可用。
-        String answer = composeAnswerWithFallback(q, recalled);
+        String answer = composeAnswerWithFallback(q, recalled, history);
         final String finalCategory = category;
         final List<LawArticle> finalRecalled = recalled;
+        final String finalConvId = convId;
 
         // 3. 事务：问答记录 + 法条引用一起提交
         return JdbcExecutor.inTransaction(conn -> {
             LocalDateTime now = DateUtil.now();
             QaRecord record = new QaRecord();
             record.setUserId(userId);
+            record.setConversationId(finalConvId);
             record.setQuestion(q);
             record.setAnswer(answer);
             record.setCategory(finalCategory);
@@ -127,9 +158,10 @@ public class QaServiceImpl implements QaService {
             record.setCreatedAt(now);
             record.setUpdatedAt(now);
             long id = JdbcExecutor.insertAndReturnKey(conn,
-                    "INSERT INTO qa_record (user_id, question, answer, category, status, like_count, created_at, updated_at)"
-                            + " VALUES (?, ?, ?, ?, 1, 0, ?, ?)",
-                    record.getUserId(), record.getQuestion(), record.getAnswer(), record.getCategory(), now, now);
+                    "INSERT INTO qa_record (user_id, conversation_id, question, answer, category, status, like_count, created_at, updated_at)"
+                            + " VALUES (?, ?, ?, ?, ?, 1, 0, ?, ?)",
+                    record.getUserId(), record.getConversationId(), record.getQuestion(), record.getAnswer(),
+                    record.getCategory(), now, now);
             record.setId(id);
 
             // 写入法条引用（相关度按召回顺序递减）
@@ -147,21 +179,44 @@ public class QaServiceImpl implements QaService {
 
     @Override
     public PageResult<QaRecord> myPage(Long userId, int pageNum, int pageSize) {
+        return myPage(userId, null, pageNum, pageSize);
+    }
+
+    @Override
+    public PageResult<QaRecord> myPage(Long userId, String keyword, int pageNum, int pageSize) {
         pageNum = Math.max(1, pageNum);
         pageSize = pageSize < 1 ? 10 : Math.min(pageSize, 100);
-        long total = qaDao.countByUserId(userId);
-        if (total == 0) {
-            return PageResult.empty(pageNum, pageSize);
+        String kw = StringUtil.trim(keyword);
+        long total;
+        List<QaRecord> list;
+        if (StringUtil.isEmpty(kw)) {
+            total = qaDao.countByUserId(userId);
+            if (total == 0) {
+                return PageResult.empty(pageNum, pageSize);
+            }
+            list = qaDao.findByUserId(userId, (pageNum - 1) * pageSize, pageSize);
+        } else {
+            if (kw.length() > 50) {
+                throw new BizException(ResultCode.PARAM_ERROR, "搜索关键词最多 50 个字符");
+            }
+            total = qaDao.countByUserIdAndKeyword(userId, kw);
+            if (total == 0) {
+                return PageResult.empty(pageNum, pageSize);
+            }
+            list = qaDao.findByUserIdAndKeyword(userId, kw, (pageNum - 1) * pageSize, pageSize);
         }
-        List<QaRecord> list = qaDao.findByUserId(userId, (pageNum - 1) * pageSize, pageSize);
-        fillReferences(list);
+        fillReferences(list, userId);
         return PageResult.of(list, total, pageNum, pageSize);
     }
 
     @Override
-    public QaRecord detail(Long id, Long currentUserId) {
+    public QaRecord detail(Long id, Long currentUserId, boolean admin) {
         QaRecord record = qaDao.findById(id);
         if (record == null) {
+            throw new BizException(ResultCode.DATA_NOT_FOUND, "问答记录不存在");
+        }
+        // 归属校验：非本人且非管理员，一律按「不存在」返回，不泄露记录是否存在
+        if (!admin && (currentUserId == null || !currentUserId.equals(record.getUserId()))) {
             throw new BizException(ResultCode.DATA_NOT_FOUND, "问答记录不存在");
         }
         record.setReferences(refDao.findLawsByQaId(id));
@@ -246,29 +301,48 @@ public class QaServiceImpl implements QaService {
     // ------------------------------------------------------------------ 私有业务逻辑
 
     /**
-     * 从问题中抽取关键词并召回法条。
+     * 从问题中召回法条。
      *
-     * <p>策略：先用「问题中的长词段」做全文检索；检索不到时退回按分类取法条，
-     * 保证任何提问都能给出可解释的依据。</p>
+     * <p>主路径：整句走 ngram 全文检索 + 领域词加权（见 {@link LawArticleDao#searchByQuestion}）。
+     * 领域词取 {@link #CATEGORY_KEYWORDS} 中命中问题的词（试用期、加班费、辞退…），
+     * 命中条文 {@code title / keywords} 时加 30 分——人工精编条目的主题标题和检索词就在这里，
+     * 这样「周末加班…加班费怎么算」能召回「加班工资标准」而不是被正文高频泛词抢走。</p>
+     *
+     * <p>兜底：整句检索为空（问题全是口语废话或全文索引异常）→ 退回逐个关键词检索 →
+     * 再为空则按问题分类取法条，保证任何提问都能给出可解释的依据。</p>
      */
     private List<LawArticle> recall(String question, String category) {
-        Set<LawArticle> result = new LinkedHashSet<>();
-        for (String kw : extractKeywords(question)) {
-            try {
-                List<LawArticle> hit = lawDao.findByCondition(kw, null, null, 0, RECALL_LIMIT);
-                result.addAll(hit);
-            } catch (Exception e) {
-                // 全文检索异常（如关键词全是停用词）不影响主流程，退回分类匹配
-                log.debug("全文检索无结果: kw={}, {}", kw, e.getMessage());
+        Map<Long, LawArticle> result = new LinkedHashMap<>();
+        String compact = question.replaceAll("[\\p{Punct}\\s，。！？、；：“”‘’（）《》【】]+", "");
+        List<String> boost = boostTerms(question);
+        try {
+            for (LawArticle hit : lawDao.searchByQuestion(compact, boost, RECALL_LIMIT)) {
+                result.put(hit.getId(), hit);
             }
-            if (result.size() >= RECALL_LIMIT) {
-                break;
+        } catch (Exception e) {
+            log.debug("整句检索失败，退回关键词检索: {}", e.getMessage());
+        }
+        if (result.isEmpty()) {
+            for (String kw : extractKeywords(question)) {
+                try {
+                    for (LawArticle hit : lawDao.findByCondition(kw, null, null, 0, RECALL_LIMIT)) {
+                        result.putIfAbsent(hit.getId(), hit);
+                    }
+                } catch (Exception e) {
+                    // 全文检索异常（如关键词全是停用词）不影响主流程，退回分类匹配
+                    log.debug("全文检索无结果: kw={}, {}", kw, e.getMessage());
+                }
+                if (result.size() >= RECALL_LIMIT) {
+                    break;
+                }
             }
         }
         if (result.isEmpty() && StringUtil.isNotEmpty(category)) {
-            result.addAll(lawDao.findByCondition(null, category, null, 0, RECALL_LIMIT));
+            for (LawArticle hit : lawDao.findByCondition(null, category, null, 0, RECALL_LIMIT)) {
+                result.put(hit.getId(), hit);
+            }
         }
-        List<LawArticle> list = new ArrayList<>(result);
+        List<LawArticle> list = new ArrayList<>(result.values());
         return list.size() > RECALL_LIMIT ? list.subList(0, RECALL_LIMIT) : list;
     }
 
@@ -305,6 +379,24 @@ public class QaServiceImpl implements QaService {
         return list.size() > 8 ? list.subList(0, 8) : list;
     }
 
+    /**
+     * 命中问题的领域词（整句召回时用于加权排序；包级可见便于单测）。
+     *
+     * <p>取 {@link #CATEGORY_KEYWORDS} 第 1 项之后的业务词（试用期、加班费、辞退、社保…），
+     * 这些问题自带的检索锚点会交给 DAO，对 {@code title / keywords} 中出现它们的条文加分。</p>
+     */
+    List<String> boostTerms(String question) {
+        List<String> boost = new ArrayList<>();
+        for (String[] pair : CATEGORY_KEYWORDS) {
+            for (int i = 1; i < pair.length; i++) {
+                if (question.contains(pair[i]) && !boost.contains(pair[i])) {
+                    boost.add(pair[i]);
+                }
+            }
+        }
+        return boost;
+    }
+
     /** 按关键词推断问题分类 */
     /** 问题分类推断（包级可见，便于单元测试） */
     String inferCategory(String question) {
@@ -330,13 +422,21 @@ public class QaServiceImpl implements QaService {
      * 不足就如实说明」—— 这是标准的 RAG，不是让模型凭记忆背法条。</p>
      */
     private String composeAnswerWithFallback(String question, List<LawArticle> laws) {
+        return composeAnswerWithFallback(question, laws, java.util.Collections.emptyList());
+    }
+
+    /**
+     * 生成回答（多轮版）：把同一会话内最近的问答作为【对话历史】交给模型，
+     * 让「那没签合同呢」这类追问能接住上下文；法条仍只来自本轮召回结果。
+     */
+    private String composeAnswerWithFallback(String question, List<LawArticle> laws, List<QaRecord> history) {
         if (!AiConfig.isEnabled()) {
             return composeAnswer(question, laws);
         }
         try {
-            String text = LlmClient.chat(QA_SYSTEM_PROMPT, buildQaUserMessage(question, laws));
-            log.info("问答由模型生成: 问题长度={}, 依据法条 {} 条, 回答长度={}",
-                    question.length(), laws.size(), text.length());
+            String text = LlmClient.chat(QA_SYSTEM_PROMPT, buildQaUserMessage(question, laws, history));
+            log.info("问答由模型生成: 问题长度={}, 依据法条 {} 条, 历史 {} 轮, 回答长度={}",
+                    question.length(), laws.size(), history == null ? 0 : history.size(), text.length());
             return text;
         } catch (Exception e) {
             // 降级不是「错误」，是设计内的退路：只 warn，不抛。
@@ -356,6 +456,7 @@ public class QaServiceImpl implements QaService {
             "你是「职小法」，一名面向中国普通劳动者的劳动法咨询助手。回答必须遵守以下硬约束：\n"
           + "1. 只依据用户消息里给出的法条作答。不要引用未给出的法条，不要编造条号或条文内容；\n"
           + "   若给出的法条不足以支撑结论，就如实说明还需要补充哪些信息。\n"
+          + "   如果消息里有【对话历史】，先理解用户是在追问上一轮（如「那……呢」），结合上下文作答，但法条仍只能来自【可依据的法条】。\n"
           + "2. 严格按三段式输出，小节名必须用中文方括号包裹、一个字都不能改，也不得增删小节：\n"
           + "   【初步结论】\n【法律依据】\n【建议步骤】\n"
           + "3. 【初步结论】用 2~4 句说清「这件事在法律上是什么性质、用户站得住脚吗」。\n"
@@ -364,9 +465,18 @@ public class QaServiceImpl implements QaService {
           + "6. 最后另起一行以「提示：」开头，说明本回答仅供参考、具体案件建议咨询专业律师。\n"
           + "7. 用简体中文，语气平实，不写客套话，不用任何 Markdown 符号（不要 # 、不要 ** 、不要 - 列表）。";
 
-    /** 把「问题 + 召回的真实法条」拼成用户消息 */
-    private String buildQaUserMessage(String question, List<LawArticle> laws) {
+    /** 把「对话历史 + 问题 + 召回的真实法条」拼成用户消息 */
+    private String buildQaUserMessage(String question, List<LawArticle> laws, List<QaRecord> history) {
         StringBuilder sb = new StringBuilder();
+        if (history != null && !history.isEmpty()) {
+            sb.append("【对话历史】（同一会话此前的问答，按时间正序，仅用于理解追问指代）\n");
+            for (int i = history.size() - 1; i >= 0; i--) {
+                QaRecord h = history.get(i);
+                sb.append("- 用户：").append(StringUtil.abbreviate(StringUtil.defaultIfEmpty(h.getQuestion(), ""), 120)).append("\n");
+                sb.append("  助手：").append(StringUtil.abbreviate(StringUtil.defaultIfEmpty(h.getAnswer(), ""), 160)).append("\n");
+            }
+            sb.append("\n");
+        }
         sb.append("【劳动者的问题】\n").append(question).append("\n\n");
         sb.append("【可依据的法条】\n");
         if (laws.isEmpty()) {
@@ -425,11 +535,18 @@ public class QaServiceImpl implements QaService {
         return lawName == null ? "" : lawName.replaceAll("[《》]", "");
     }
 
-    /** 批量补齐问答记录引用的法条，避免列表页 N+1 查询 */
+    /** 批量补齐问答记录引用的法条与收藏状态 */
     private void fillReferences(List<QaRecord> list) {
+        fillReferences(list, null);
+    }
+
+    private void fillReferences(List<QaRecord> list, Long currentUserId) {
         for (QaRecord r : list) {
             r.setReferences(refDao.findLawsByQaId(r.getId()));
             r.setCreatedAtText(DateUtil.friendly(r.getCreatedAt()));
+            if (currentUserId != null) {
+                r.setFavorited(favoriteDao.exists(currentUserId, "QA", r.getId()));
+            }
         }
     }
 }

@@ -8,6 +8,7 @@ import com.zhixiaofa.dao.FavoriteDao;
 import com.zhixiaofa.dao.QaRecordDao;
 import com.zhixiaofa.dao.SysUserDao;
 import com.zhixiaofa.exception.BizException;
+import com.zhixiaofa.model.EmailVerifyCode;
 import com.zhixiaofa.model.SysUser;
 import com.zhixiaofa.service.MailService;
 import com.zhixiaofa.util.PasswordUtil;
@@ -98,9 +99,19 @@ class UserServiceImplTest {
     @DisplayName("注册成功：密码以加盐摘要存储，明文不落库")
     void registerStoresHashedPassword() {
         when(userDao.findByUsername("newuser")).thenReturn(null);
+        when(userDao.findByEmail("new@test.com")).thenReturn(null);
         when(userDao.insert(any(SysUser.class))).thenReturn(99L);
+        // 填了邮箱的注册必须先通过「邮箱验证码」校验：构造一条有效验证码记录
+        String codeSalt = PasswordUtil.generateSalt();
+        EmailVerifyCode code = new EmailVerifyCode();
+        code.setId(5L);
+        code.setSalt(codeSalt);
+        code.setCodeHash(PasswordUtil.encrypt(codeSalt, "123456"));
+        code.setAttempts(0);
+        when(verifyCodeDao.findLatestValid(eq("new@test.com"), anyString(), any())).thenReturn(code);
 
-        SysUser created = service.register("newuser", "abc12345", "新用户", "new@test.com", "13800001111", "北京", "实习生");
+        SysUser created = service.register("newuser", "abc12345", "新用户", "new@test.com",
+                "13800001111", "北京", "实习生", "123456");
 
         assertEquals(99L, created.getId());
         assertNotNull(created.getSalt());
@@ -110,6 +121,7 @@ class UserServiceImplTest {
         assertEquals(1, created.getStatus());
         assertNotNull(created.getCreatedAt());
         verify(userDao).insert(any(SysUser.class));
+        verify(verifyCodeDao).markUsed(5L);
     }
 
     // ---------------------------------------------------------- 登录
@@ -123,6 +135,19 @@ class UserServiceImplTest {
 
         assertNotNull(login.getLastLoginAt());
         verify(userDao).updateLastLogin(eq(1L), any());
+    }
+
+    @Test
+    @DisplayName("登录成功：历史 SHA-256 密码透明升级为 PBKDF2 并落库")
+    void loginUpgradesLegacyHash() {
+        SysUser u = existingUser("abc12345");
+        when(userDao.findByUsername("zhangsan")).thenReturn(u);
+
+        SysUser login = service.login("zhangsan", "abc12345");
+
+        assertTrue(login.getPassword().startsWith("pbkdf2$"), "登录后内存中的密码摘要应为 PBKDF2");
+        verify(userDao).updatePassword(eq(1L),
+                argThat(h -> h.startsWith("pbkdf2$")), argThat(s -> s != null && s.length() == 32));
     }
 
     @Test
@@ -207,14 +232,14 @@ class UserServiceImplTest {
         PageResult<SysUser> page = service.page(null, null, null, 1, 10);
         assertEquals(0, page.getTotal());
         assertTrue(page.getList().isEmpty());
-        verify(userDao, never()).findByCondition(any(), any(), any(), anyInt(), anyInt());
+        verify(userDao, never()).findByCondition(any(), any(), any(), anyInt(), anyInt(), any(), any());
     }
 
     @Test
     @DisplayName("分页：正常返回列表与总数")
     void pageReturnsData() {
         when(userDao.countByCondition(any(), any(), any())).thenReturn(2L);
-        when(userDao.findByCondition(any(), any(), any(), anyInt(), anyInt()))
+        when(userDao.findByCondition(any(), any(), any(), anyInt(), anyInt(), any(), any()))
                 .thenReturn(Collections.singletonList(existingUser("abc12345")));
         PageResult<SysUser> page = service.page(null, null, null, 1, 10);
         assertEquals(2, page.getTotal());

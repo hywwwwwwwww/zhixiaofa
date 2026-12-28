@@ -102,33 +102,42 @@ public class SimpleConnectionPool {
      */
     public Connection getConnection() throws SQLException {
         long deadline = maxWaitMillis > 0 ? System.currentTimeMillis() + maxWaitMillis : 0;
-        while (true) {
-            PooledEntry entry = takeIdle();
-            if (entry != null) {
-                borrowed.incrementAndGet();
-                return wrap(entry);
-            }
-            // 没有空闲连接，尝试新建
-            synchronized (this) {
+        // 阶段六性能优化：池满时由「sleep(20) 轮询」改为 wait/notify 唤醒，
+        // 归还连接的瞬间就能唤醒等待线程，避免最高 20ms 的无效等待延迟。
+        synchronized (this) {
+            while (true) {
+                PooledEntry entry = takeIdle();
+                if (entry != null) {
+                    borrowed.incrementAndGet();
+                    return wrap(entry);
+                }
+                // 没有空闲连接，尝试新建
                 if (created.get() < maxTotal) {
                     try {
                         Connection c = factory.create();
                         created.incrementAndGet();
                         borrowed.incrementAndGet();
                         return wrap(new PooledEntry(c));
-                    } catch (SQLException e) {
-                        // 创建失败继续走等待逻辑
+                    } catch (SQLException createError) {
+                        // 创建失败：还有等待时间就继续等，否则把创建异常抛给调用方
+                        if (maxWaitMillis <= 0 || System.currentTimeMillis() >= deadline) {
+                            throw createError;
+                        }
                     }
                 }
-            }
-            if (maxWaitMillis <= 0 || System.currentTimeMillis() > deadline) {
-                throw new SQLException("获取数据库连接超时：已达最大连接数 " + maxTotal);
-            }
-            try {
-                Thread.sleep(20L);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new SQLException("获取数据库连接被中断", e);
+                if (maxWaitMillis <= 0) {
+                    throw new SQLException("获取数据库连接超时：已达最大连接数 " + maxTotal);
+                }
+                long remain = deadline - System.currentTimeMillis();
+                if (remain <= 0) {
+                    throw new SQLException("获取数据库连接超时：已达最大连接数 " + maxTotal);
+                }
+                try {
+                    wait(remain);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new SQLException("获取数据库连接被中断", e);
+                }
             }
         }
     }
@@ -164,6 +173,8 @@ public class SimpleConnectionPool {
                 idle.push(entry);
                 closeIt = false;
             }
+            // 归还即唤醒正在 getConnection() 上等待的线程（wait/notify 成对使用）
+            notifyAll();
         }
         if (closeIt) {
             closeQuietly(entry.physical);
@@ -254,6 +265,7 @@ public class SimpleConnectionPool {
             closeQuietly(idle.pop().physical);
             created.decrementAndGet();
         }
+        notifyAll();
     }
 
     // ------------------------------------------------------------------ 监控指标

@@ -6,6 +6,7 @@ import com.zhixiaofa.dao.KnowledgeArticleDao;
 import com.zhixiaofa.dao.LawArticleDao;
 import com.zhixiaofa.dao.QaRecordDao;
 import com.zhixiaofa.exception.BizException;
+import com.zhixiaofa.model.DocRecord;
 import com.zhixiaofa.model.Favorite;
 import com.zhixiaofa.model.KnowledgeArticle;
 import com.zhixiaofa.model.QaRecord;
@@ -64,6 +65,7 @@ class FavoriteServiceImplTest {
     void addIdempotent() {
         QaRecord qa = new QaRecord();
         qa.setId(1L);
+        qa.setUserId(1L);
         when(qaDao.findById(1L)).thenReturn(qa);
         when(favoriteDao.exists(1L, "QA", 1L)).thenReturn(true);
 
@@ -85,10 +87,31 @@ class FavoriteServiceImplTest {
     }
 
     @Test
+    @DisplayName("越权：不能收藏他人的问答/文书，按不存在拒绝")
+    void addRejectsOthersPrivateTarget() {
+        QaRecord otherQa = new QaRecord();
+        otherQa.setId(5L);
+        otherQa.setUserId(2L);
+        when(qaDao.findById(5L)).thenReturn(otherQa);
+        BizException e1 = assertThrows(BizException.class, () -> service.add(1L, "QA", 5L));
+        assertEquals(10104, e1.getCode());
+
+        DocRecord otherDoc = new DocRecord();
+        otherDoc.setId(6L);
+        otherDoc.setUserId(2L);
+        when(docDao.findById(6L)).thenReturn(otherDoc);
+        BizException e2 = assertThrows(BizException.class, () -> service.add(1L, "DOC", 6L));
+        assertEquals(10104, e2.getCode());
+
+        verify(favoriteDao, never()).insert(any());
+    }
+
+    @Test
     @DisplayName("切换：已收藏则取消，未收藏则收藏")
     void toggleBothBranches() {
         QaRecord qa = new QaRecord();
         qa.setId(2L);
+        qa.setUserId(1L);
         when(qaDao.findById(2L)).thenReturn(qa);
 
         when(favoriteDao.exists(1L, "QA", 2L)).thenReturn(true);
@@ -124,6 +147,7 @@ class FavoriteServiceImplTest {
         f.setTargetId(5L);
         QaRecord qa = new QaRecord();
         qa.setId(5L);
+        qa.setUserId(1L);
         qa.setQuestion("老板拖欠工资怎么办，已经两个月没有发工资了");
         qa.setAnswer("可以申请劳动仲裁");
         when(favoriteDao.countByUserAndType(1L, "QA")).thenReturn(1L);

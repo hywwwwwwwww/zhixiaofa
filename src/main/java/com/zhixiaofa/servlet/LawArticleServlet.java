@@ -81,6 +81,18 @@ public class LawArticleServlet extends BaseServlet {
             }
             throw new BizException(ResultCode.METHOD_NOT_ALLOWED, "不支持的请求方法: " + method);
         }
+        // 官网全文缓存补空正文（管理员手动触发；同步结束时也会自动跑一遍同样的逻辑）
+        if ("fill-content".equals(first) && "POST".equals(method)) {
+            requireAdmin(req);
+            Map<String, Object> fill = com.zhixiaofa.service.LawContentFillService.getInstance().fillMissing();
+            return Result.success(String.valueOf(fill.get("message")), fill);
+        }
+
+        // 关联条文（只读）：同一法规内推荐 1~5 条，默认 2 条；GET /api/law-articles/{id}/related?limit=2
+        if (segs.length >= 2 && "related".equals(segs[1]) && "GET".equals(method)) {
+            return Result.success(ServiceFactory.lawArticle().related(segmentAsLong(req, 0),
+                    RequestUtil.getInt(req, "limit", 2)));
+        }
 
         Long id = segmentAsLong(req, 0);
         if ("GET".equals(method)) {

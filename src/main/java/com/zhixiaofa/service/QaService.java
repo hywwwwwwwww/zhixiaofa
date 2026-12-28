@@ -24,11 +24,32 @@ public interface QaService {
      */
     QaRecord ask(Long userId, String question, String category);
 
+    /**
+     * 提交一次法律咨询（支持多轮上下文）。
+     *
+     * @param userId         提问用户
+     * @param question       问题
+     * @param category       分类（可空，系统推断）
+     * @param conversationId 对话 ID（可空：空则开启新对话，由后端生成并随返回值返回）
+     * @return 已生成的问答记录（含引用法条与 conversationId）
+     */
+    QaRecord ask(Long userId, String question, String category, String conversationId);
+
     /** 某用户的问答分页 */
     PageResult<QaRecord> myPage(Long userId, int pageNum, int pageSize);
 
+    /** 某用户的问答分页（支持按问题/回答关键词服务端搜索） */
+    PageResult<QaRecord> myPage(Long userId, String keyword, int pageNum, int pageSize);
+
     /** 问答详情（含引用法条、是否已收藏） */
-    QaRecord detail(Long id, Long currentUserId);
+    /**
+     * 问答详情（仅本人或管理员可读；非本人一律按「不存在」处理，避免按 ID 探测他人记录）
+     *
+     * @param id            问答 ID
+     * @param currentUserId 当前登录用户 ID
+     * @param admin         是否管理员
+     */
+    QaRecord detail(Long id, Long currentUserId, boolean admin);
 
     /** 后台问答分页 */
     PageResult<QaRecord> page(String keyword, String category, Integer status, int pageNum, int pageSize);

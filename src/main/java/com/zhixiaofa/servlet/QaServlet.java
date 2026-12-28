@@ -39,7 +39,8 @@ public class QaServlet extends BaseServlet {
                 return Result.success("已回答",
                         ServiceFactory.qa().ask(user.getId(),
                                 RequestUtil.require(req, "question"),
-                                RequestUtil.getString(req, "category")));
+                                RequestUtil.getString(req, "category"),
+                                RequestUtil.getString(req, "conversationId")));
             }
             if ("GET".equals(method)) {
                 requireAdmin(req);
@@ -57,6 +58,7 @@ public class QaServlet extends BaseServlet {
         if ("mine".equals(first) && "GET".equals(method)) {
             SysUser user = requireLogin(req);
             return Result.success(ServiceFactory.qa().myPage(user.getId(),
+                    RequestUtil.getString(req, "keyword"),
                     RequestUtil.getPageNum(req), RequestUtil.getPageSize(req)));
         }
         if ("stats".equals(first) && "GET".equals(method)) {
@@ -72,8 +74,9 @@ public class QaServlet extends BaseServlet {
         Long id = segmentAsLong(req, 0);
         if (segs.length == 1) {
             if ("GET".equals(method)) {
-                SysUser user = currentUser(req);
-                return Result.success(ServiceFactory.qa().detail(id, user == null ? null : user.getId()));
+                SysUser user = requireLogin(req);
+                return Result.success(ServiceFactory.qa().detail(id, user.getId(),
+                        "ADMIN".equalsIgnoreCase(user.getRole())));
             }
             if ("DELETE".equals(method)) {
                 SysUser user = requireLogin(req);

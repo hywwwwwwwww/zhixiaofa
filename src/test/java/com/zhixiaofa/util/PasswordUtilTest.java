@@ -67,4 +67,21 @@ class PasswordUtilTest {
         assertDoesNotThrow(() -> PasswordUtil.encrypt("salt", null));
         assertEquals(PasswordUtil.encrypt("salt", ""), PasswordUtil.encrypt("salt", null));
     }
+
+    @Test
+    @DisplayName("PBKDF2：hashPassword 生成新格式，matches 同时兼容新格式与历史 SHA-256")
+    void pbkdf2HashAndVerify() {
+        String salt = PasswordUtil.generateSalt();
+        String hash = PasswordUtil.hashPassword(salt, "admin123");
+        assertTrue(hash.startsWith("pbkdf2$120000$"), "新摘要应为 pbkdf2$迭代次数$hex 格式");
+        assertEquals(64, hash.substring(hash.lastIndexOf('$') + 1).length());
+        assertTrue(PasswordUtil.matches(salt, "admin123", hash));
+        assertFalse(PasswordUtil.matches(salt, "admin124", hash));
+        assertFalse(PasswordUtil.isLegacyHash(hash));
+
+        String legacy = PasswordUtil.encrypt(salt, "admin123");
+        assertTrue(PasswordUtil.isLegacyHash(legacy));
+        assertTrue(PasswordUtil.matches(salt, "admin123", legacy), "历史 SHA-256 摘要仍需可校验");
+        assertFalse(PasswordUtil.matches(salt, "admin124", legacy));
+    }
 }

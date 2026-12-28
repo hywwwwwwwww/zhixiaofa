@@ -37,8 +37,10 @@ public class KnowledgeServlet extends BaseServlet {
         if (segs.length == 0) {
             if ("GET".equals(method)) {
                 Integer status = UserServlet.nullableInt(req, "status");
-                if (status == null) {
-                    status = 1; // 前台默认只看已发布
+                // 未发布草稿只允许管理员查看：普通用户/匿名传 ?status=0 也强制按已发布查；
+                // 不传 status 时仍默认只看已发布
+                if (!isAdmin(req) || status == null) {
+                    status = 1;
                 }
                 return Result.success(service.articlePage(
                         RequestUtil.getString(req, "category"), RequestUtil.getString(req, "keyword"),
@@ -69,7 +71,7 @@ public class KnowledgeServlet extends BaseServlet {
         Long id = segmentAsLong(req, 0);
         if (segs.length == 1) {
             if ("GET".equals(method)) {
-                return Result.success(service.articleDetail(id));
+                return Result.success(service.articleDetail(id, isAdmin(req)));
             }
             if ("DELETE".equals(method)) {
                 requireAdmin(req);
@@ -85,14 +87,21 @@ public class KnowledgeServlet extends BaseServlet {
         }
 
         if ("POST".equals(method) && "like".equals(segs[1])) {
-            service.likeArticle(id);
+            service.likeArticle(id, isAdmin(req));
             return Result.success("点赞成功", null);
         }
         if ("POST".equals(method) && "guide".equals(segs[1])) {
             // 生成会调用模型（有成本），且登录态已由 AuthFilter 兜住（POST 不在匿名白名单）
-            return Result.success("导读已生成", service.articleGuide(id));
+            return Result.success("导读已生成", service.articleGuide(id, isAdmin(req)));
         }
         throw new BizException(ResultCode.METHOD_NOT_ALLOWED, "不支持的子资源: " + segs[1]);
+    }
+
+    /** 当前会话是否管理员（用于「草稿仅管理员可见」判断；未登录/普通用户返回 false） */
+    private boolean isAdmin(HttpServletRequest req) {
+        HttpSession session = req.getSession(false);
+        SysUser user = session == null ? null : (SysUser) session.getAttribute(SESSION_USER);
+        return user != null && "ADMIN".equalsIgnoreCase(user.getRole());
     }
 
     /**

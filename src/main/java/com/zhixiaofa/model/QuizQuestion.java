@@ -1,6 +1,7 @@
 package com.zhixiaofa.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.io.Serializable;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -97,6 +98,11 @@ public class QuizQuestion implements Serializable {
         this.optionD = optionD;
     }
 
+    /**
+     * 正确答案。值为 null 时不输出该字段：用户侧抽题（quizRandom）会主动置空，
+     * 序列化结果里就不会出现 {@code correctOption} 键；管理端题库分页有值时照常输出。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public String getCorrectOption() {
         return correctOption;
     }
@@ -105,6 +111,11 @@ public class QuizQuestion implements Serializable {
         this.correctOption = correctOption;
     }
 
+    /**
+     * 答案解析。置 null 时不输出该字段：用户侧抽题（quizRandom）会主动置空，
+     * 解析文本常直接写明答案，交卷前不下发；管理端题库分页与交卷判分有值时照常输出。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public String getExplanation() {
         return explanation;
     }

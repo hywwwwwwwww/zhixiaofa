@@ -79,16 +79,31 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         }
         List<KnowledgeArticle> list = articleDao.findByCondition(keyword, category, status,
                 (pageNum - 1) * pageSize, pageSize, sortName, sortOrder);
-        for (KnowledgeArticle a : list) {
-            a.setTags(articleTagDao.findTagNamesByArticleId(a.getId()));
+        // 批量补齐标签：一页文章只发 1 次 IN 查询，替代逐篇查询的 N+1
+        if (!list.isEmpty()) {
+            List<Long> ids = new ArrayList<>(list.size());
+            for (KnowledgeArticle a : list) {
+                ids.add(a.getId());
+            }
+            Map<Long, List<String>> tagMap = articleTagDao.findTagNamesByArticleIds(ids);
+            for (KnowledgeArticle a : list) {
+                List<String> tags = tagMap.get(a.getId());
+                a.setTags(tags == null ? new ArrayList<>() : tags);
+            }
         }
         return PageResult.of(list, total, pageNum, pageSize);
     }
 
     @Override
     public KnowledgeArticle articleDetail(Long id) {
+        return articleDetail(id, false);
+    }
+
+    @Override
+    public KnowledgeArticle articleDetail(Long id, boolean includeUnpublished) {
         KnowledgeArticle a = articleDao.findById(id);
-        if (a == null) {
+        // 未发布草稿对普通用户/匿名按「不存在」处理，不暴露草稿是否存在
+        if (a == null || (!includeUnpublished && !isPublished(a))) {
             throw new BizException(ResultCode.DATA_NOT_FOUND, "文章不存在");
         }
         articleDao.incrementView(id);
@@ -99,10 +114,21 @@ public class KnowledgeServiceImpl implements KnowledgeService {
 
     @Override
     public void likeArticle(Long id) {
-        if (articleDao.findById(id) == null) {
+        likeArticle(id, false);
+    }
+
+    @Override
+    public void likeArticle(Long id, boolean includeUnpublished) {
+        KnowledgeArticle a = articleDao.findById(id);
+        if (a == null || (!includeUnpublished && !isPublished(a))) {
             throw new BizException(ResultCode.DATA_NOT_FOUND, "文章不存在");
         }
         articleDao.incrementLike(id);
+    }
+
+    /** 是否已发布（status=1）；null 视为未发布 */
+    private static boolean isPublished(KnowledgeArticle a) {
+        return a != null && a.getStatus() != null && a.getStatus() == 1;
     }
 
     /** 导读提示词：小节名锁死、禁止 Markdown、不新增法律观点（与全站 AI 约定一致） */
@@ -118,8 +144,13 @@ public class KnowledgeServiceImpl implements KnowledgeService {
 
     @Override
     public java.util.Map<String, String> articleGuide(Long id) {
+        return articleGuide(id, false);
+    }
+
+    @Override
+    public java.util.Map<String, String> articleGuide(Long id, boolean includeUnpublished) {
         KnowledgeArticle a = articleDao.findById(id);
-        if (a == null) {
+        if (a == null || (!includeUnpublished && !isPublished(a))) {
             throw new BizException(ResultCode.DATA_NOT_FOUND, "文章不存在");
         }
         // 本地兜底导读：从文章结构里直接提取小节标题与【提示】段——
@@ -245,6 +276,11 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     }
 
     @Override
+    public List<Map<String, Object>> quizCategoryStats() {
+        return quizDao.countGroupByCategory();
+    }
+
+    @Override
     public List<Map<String, Object>> topArticles(int limit) {
         return articleDao.topByViews(limit);
     }
@@ -260,7 +296,9 @@ public class KnowledgeServiceImpl implements KnowledgeService {
 
     @Override
     public List<QuizQuestion> quizByCategory(String category) {
-        return StringUtil.isEmpty(category) ? quizDao.findRandom(10) : quizDao.findByCategory(category);
+        List<QuizQuestion> list = StringUtil.isEmpty(category)
+                ? quizDao.findRandom(10) : quizDao.findByCategory(category);
+        return hideAnswers(list);
     }
 
     @Override
@@ -268,7 +306,26 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         if (limit < 1 || limit > 30) {
             limit = 10;
         }
-        return quizDao.findRandom(limit);
+        return hideAnswers(quizDao.findRandom(limit));
+    }
+
+    /**
+     * 抽题接口不下发正确答案：否则开发者工具/抓包直接能看到 correctOption。
+     * 答案与解析在交卷接口（{@code /api/quiz/submit}）判分时随结果返回；
+     * 管理端题库分页（{@link #quizPage}）仍保留答案用于维护。
+     */
+    private static List<QuizQuestion> hideAnswers(List<QuizQuestion> list) {
+        if (list != null) {
+            for (QuizQuestion q : list) {
+                if (q != null) {
+                    q.setCorrectOption(null);
+                    // 解析文本里通常直接写明答案（如「=21.75天」），交卷前同样不下发；
+                    // 判分由 submitQuiz 重新按 id 查库返回解析
+                    q.setExplanation(null);
+                }
+            }
+        }
+        return list;
     }
 
     @Override

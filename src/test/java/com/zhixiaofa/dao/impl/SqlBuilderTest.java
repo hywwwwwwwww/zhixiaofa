@@ -28,12 +28,14 @@ class SqlBuilderTest {
                 .andEq("q.category", "劳动合同")
                 .andEq("q.status", 1);
         String where = sb.where();
-        assertTrue(where.contains("LIKE CONCAT('%', ?, '%')"));
+        assertTrue(where.contains("q.question LIKE CONCAT('%', ?, '%')"));
+        assertTrue(where.contains("q.answer LIKE CONCAT('%', ?, '%')"));
         assertTrue(where.contains("q.category = ?"));
         assertTrue(where.contains("q.status = ?"));
         assertFalse(where.contains("试用期"), "用户输入绝不能出现在 SQL 片段里");
         assertFalse(where.contains("劳动合同"), "用户输入绝不能出现在 SQL 片段里");
-        assertEquals(3, sb.args().length);
+        // 多列 andLike 每列各占一个占位符：2 + 等值 1 + 等值 1 = 4
+        assertEquals(4, sb.args().length);
     }
 
     @Test
@@ -96,5 +98,28 @@ class SqlBuilderTest {
         assertEquals(1, sb.args().length);
         assertTrue(sb.where().contains("created_at >= ?"));
         assertFalse(sb.where().contains("<="));
+    }
+
+    @Test
+    @DisplayName("andMatch：单字关键词回落 LIKE（ngram 最小分词长度为 2）")
+    void andMatchFallsBackToLikeForSingleChar() {
+        SqlBuilder sb = SqlBuilder.of().andMatch("title, content, keywords", " 税 ");
+        String where = sb.where();
+        assertFalse(where.contains("MATCH("), "单字走 MATCH 必然 0 命中，应回落 LIKE: " + where);
+        assertTrue(where.contains("title LIKE CONCAT('%', ?, '%')"));
+        assertTrue(where.contains("content LIKE CONCAT('%', ?, '%')"));
+        assertTrue(where.contains("keywords LIKE CONCAT('%', ?, '%')"));
+        // 三列各占一个占位符，参数已 trim 且未拼进 SQL
+        assertEquals(3, sb.args().length);
+        Object[] args = sb.args();
+        for (Object a : args) {
+            assertEquals("税", a);
+        }
+        assertFalse(where.contains("税"));
+
+        // 两字及以上仍走全文索引
+        SqlBuilder two = SqlBuilder.of().andMatch("title, content, keywords", " 税率 ");
+        assertTrue(two.where().contains("MATCH(title, content, keywords) AGAINST (? IN NATURAL LANGUAGE MODE)"));
+        assertEquals(1, two.args().length);
     }
 }
