@@ -1,6 +1,7 @@
 # 职小法 · API 接口文档
 
 > 基于 Servlet 4.0 的 RESTful 风格接口 ｜ 统一响应格式 ｜ 部署上下文：`/zhixiaofa`
+> 更新：2026-12-30（覆盖 AI 一句话起草、关联条文、全文缓存补正文、文书导出等最新接口）
 
 ---
 
@@ -136,13 +137,15 @@ curl -i -c cookie.txt -X POST http://localhost:8080/zhixiaofa/api/auth/login \
 | GET | `/api/law-articles/categories` | 🟢 | 分类列表 |
 | GET | `/api/law-articles/law-names` | 🟢 | 库中全部法规名称（供「法律管理」页选择法律） |
 | GET | `/api/law-articles/{id}` | 🟢 | 法条详情 |
+| GET | `/api/law-articles/{id}/related?limit=2` | 🟢 | **关联条文**（同法规内按关键词/标题全文相关度推荐，不足用相邻条号补位，`limit` 取 1~5 默认 2） |
 | POST | `/api/law-articles` | 🔴 | 新增，参数 `lawName,articleNo,category,title,content,keywords,effectiveDate` |
 | PUT | `/api/law-articles/{id}` | 🔴 | 修改 |
 | DELETE | `/api/law-articles/{id}` | 🔴 | 删除 |
 | GET | `/api/law-articles/stats` | 🔴 | 分类分布统计 |
 | POST | `/api/law-articles/recompute-seq` | 🔴 | 重排「法律内序号」：每部法律从 1 重新编号，返回受影响条数 |
-| POST | `/api/law-articles/sync` | 🔴 | 触发「国家法律法规数据库」增量同步（异步执行，立即返回任务状态） |
-| GET | `/api/law-articles/sync/status` | 🔴 | 同步任务状态：`{running, lastSyncTime, lastResult, lastArticleCount}` |
+| POST | `/api/law-articles/sync` | 🔴 | 触发「国家法律法规数据库」镜像同步（异步执行，立即返回「同步已启动」；手动触发允许删除官网查无的法规，先整表备份 `law_article_bak_sync`） |
+| GET | `/api/law-articles/sync/status` | 🔴 | 同步任务状态：`{running, lastSyncTime, lastResult, lastFillResult, lastArticleCount, lastLawCount}`（`lastFillResult` 为同步后空正文补全结果） |
+| POST | `/api/law-articles/fill-content` | 🔴 | 手动触发「官网全文缓存补空正文」（读 `backup/law_fetch_result.json`，只补空正文、已有正文不动；同步结束时也会自动执行一次） |
 
 ---
 
@@ -242,7 +245,10 @@ curl -i -c cookie.txt -X POST http://localhost:8080/zhixiaofa/api/auth/login \
 | PUT | `/api/doc-templates/{id}` | 🔴 | 修改模板 |
 | DELETE | `/api/doc-templates/{id}` | 🔴 | 删除（已被使用的模板会返回可读提示） |
 | GET | `/api/doc-templates/stats` | 🔴 | 后台模板统计：返回 `{category, usage}`（分类分布 + 使用量 Top8） |
-| POST | `/api/doc-records` | 🔵 | 生成文书，参数 `templateId` + `params`（`{占位符名: 值}`） |
+| POST | `/api/doc-records` | 🔵 | 生成文书，参数 `templateId` + `params`（`{占位符名: 值}`）+ `aiFill`（可选布尔，默认按后台配置；`true` 时把留空字段交给模型补全，`false` 保留「（此处待补充：X）」） |
+| POST | `/api/doc-records/ai-parse` | 🔵 | **AI 对话式起草解析**：参数 `text`（用户一句话）、`templateId`（可空，空则让模型识别）、`known`（已收集字段）；返回 `{templateId, templateName, fields, draft}`（模型未启用/失败返回 `data: null`，前端自动降级本地规则） |
+| POST | `/api/doc-records/prefill` | 🔵 | **AI 一句话起草（旧版表单版）**：参数 `templateId`、`text`、`known`；返回 `{ok, aiEnabled, fields, missing, ask}`（只读不写库，缺字段由 `missing` 告知前端追问） |
+| GET | `/api/doc-records/{id}/export?format=docx\|txt` | 🔵 | 导出文书文件（二进制响应，`Content-Disposition: attachment`；默认 `docx`，可传 `txt`；文件名按 RFC 5987 编码） |
 | GET | `/api/doc-records/mine?pageNum&pageSize` | 🔵 | 我的文书分页 |
 | GET | `/api/doc-records/{id}` | 🔵 | 文书详情 |
 | PUT | `/api/doc-records/{id}` | 🔵 | 编辑标题与正文 |
@@ -251,6 +257,8 @@ curl -i -c cookie.txt -X POST http://localhost:8080/zhixiaofa/api/auth/login \
 
 **模板渲染**：模板正文用 `${字段名}` 作占位符，服务端用正则 `\$\{([^}]+)\}` 逐个替换；
 未填写的字段替换为 `（此处待补充：字段名）` 而不是留空，方便用户一眼看出哪里还要补。
+
+**AI 起草的调用链**：前端「AI 一句话起草」→ `POST /api/doc-records/ai-parse`（模型识别模板 + 抽字段 + 代拟请求事项/事实与理由）→ 用户按缺口补充或跳过 → `POST /api/doc-records` 保存并渲染。原则是「判定/检索归本地，表述归模型」，模型严禁编造姓名、身份证号、电话、金额等未提供信息；模型不可用时前端自动降级本地关键词规则（请求失败后本会话内不再重复外呼）。
 
 ---
 
@@ -270,7 +278,7 @@ curl -i -c cookie.txt -X POST http://localhost:8080/zhixiaofa/api/auth/login \
 | GET | `/api/quiz?limit=10` | 🟢 | 随机抽题（**不返回正确答案**） |
 | POST | `/api/quiz/submit` | 🔵 | 交卷判分，参数 `answers: {"题号":"A"}`（写操作需登录，防止匿名刷分） |
 | GET | `/api/quiz/page?keyword&category&pageNum&pageSize` | 🔴 | 后台题库分页 |
-| GET | `/api/quiz/stats` | 🔴 | 后台题库分类分布（⚠️ 当前实现复用 `articleCategoryStats()`，返回的是文章分类，待修正） |
+| GET | `/api/quiz/stats` | 🔴 | 后台题库分类分布（已改用 `quizCategoryStats()` 按 `quiz_question.category` 统计） |
 | POST/PUT/DELETE | `/api/quiz` | 🔴 | 题目增删改 |
 
 **判分返回**
@@ -355,27 +363,27 @@ curl -i -c cookie.txt -X POST http://localhost:8080/zhixiaofa/api/auth/login \
 
 ## 十三、接口总览（自查用）
 
-共 **14 个 Servlet**、**96 个「方法 + 路径」接口**，按业务域分布如下（与源码逐条核对，`docs/阶段三交付说明.md` 第七节记录了核对方法）：
+共 **14 个 Servlet**、**101 个「方法 + 路径」接口**，按业务域分布如下（与源码逐条核对，`docs/阶段三交付说明.md` 第七节记录了核对方法）：
 
 | 业务域 | Servlet | 方法级接口数 |
 |---|---|---|
 | 认证与个人中心 `/api/auth` | AuthServlet | 9 |
 | 用户管理 `/api/users` | UserServlet | 7 |
-| 法条 `/api/law-articles` | LawArticleServlet | 11 |
+| 法条 `/api/law-articles` | LawArticleServlet | 13 |
 | 智能问答 `/api/qa` | QaServlet | 8 |
 | 合同审查 `/api/contracts` | ContractServlet | 6 |
 | AI 小法庭 `/api/court-cases` | CourtCaseServlet | 6 |
 | 文书模板 `/api/doc-templates` | DocTemplateServlet | 7 |
-| 文书生成 `/api/doc-records` | DocRecordServlet | 6 |
+| 文书生成 `/api/doc-records` | DocRecordServlet | 9 |
 | 普法文章 `/api/knowledge` | KnowledgeServlet | 9 |
 | 知识自测 `/api/quiz` | QuizServlet | 7 |
 | 收藏 `/api/favorites` | FavoriteServlet | 6 |
 | 后台看板 `/api/admin/stats` | StatsServlet | 6 |
 | 操作日志 `/api/admin/logs` | LogServlet | 3 |
 | AI 设置 `/api/admin/ai` | AdminAiServlet | 5 |
-| **合计** | **14** | **96** |
+| **合计** | **14** | **101** |
 
-HTTP 方法分布：`GET 47 / POST 24 / PUT 13 / DELETE 12`（合计 96）。
+HTTP 方法分布：`GET 49 / POST 27 / PUT 13 / DELETE 12`（合计 101）。
 
 > 请求侧统一由 `BaseServlet` 调度，`doGet/doPost/doPut/doDelete` 只做一件事——把请求交给子类的
-> `handle()`；响应侧统一由 `writeJson()` 输出 `Result` 结构，因此「错误码 + 统一响应格式」对全部 96 个接口一致。
+> `handle()`；响应侧统一由 `writeJson()` 输出 `Result` 结构，因此「错误码 + 统一响应格式」对全部 101 个接口一致。

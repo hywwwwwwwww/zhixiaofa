@@ -139,10 +139,11 @@
     .doc-ai-cell__k { font-size: 10.5px; color: var(--zf-ink-3); display: flex; gap: 4px; align-items: center; }
     .doc-ai-cell__v { font-size: 12.5px; margin-top: 2px; color: var(--zf-ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .doc-ai-cell.is-miss .doc-ai-cell__v { color: var(--zf-warning-ink); font-weight: 400; }
-    .doc-ai-cell input {
+    .doc-ai-cell input, .doc-ai-cell select {
       width: 100%; border: 0; outline: 0; font-size: 12.5px; font-weight: 600; color: var(--zf-ink);
       padding: 0; background: transparent; font-family: inherit; margin-top: 2px;
     }
+    .doc-ai-cell select { cursor: pointer; }
     .doc-ai-tag { font-style: normal; font-size: 9px; line-height: 13px; background: var(--zf-primary-light); color: var(--zf-primary-ink); border-radius: 3px; padding: 0 3px; }
 
     .doc-ai-composer {
@@ -433,6 +434,7 @@
     if (m.cat === 'amount' || m.cat === 'salary') { return 'money'; }
     if (m.cat === 'months' || m.cat === 'workMonths') { return 'number'; }
     if (m.cat === 'claim' || m.cat === 'fact') { return 'longtext'; }
+    if (m.cat === 'gender') { return 'gender'; }
     var n = String(name || '');
     for (var i = 0; i < FIELD_RULES.length; i++) {
       for (var j = 0; j < FIELD_RULES[i].kw.length; j++) {
@@ -489,9 +491,21 @@
     flashKeys = [key];
   }
 
+  /** 性别取值归一：兼容 男/女、M/F、male/female 以及历史数据里的 1=男 2=女；非法值返回空 */
+  function normalizeGender(raw) {
+    var s = $.trim(String(raw || ''));
+    if (!s) { return ''; }
+    if (s === '男' || /^(m|male|1)$/i.test(s)) { return '男'; }
+    if (s === '女' || /^(f|female|2)$/i.test(s)) { return '女'; }
+    return '';
+  }
+
   function normalizeValue(key, raw) {
     var v = $.trim(String(raw || ''));
     var cat = metaOf(key).cat;
+    if (cat === 'gender') {
+      return normalizeGender(v) || v;
+    }
     if (cat === 'amount' || cat === 'salary' || cat === 'months') {
       var m = v.match(/\d+(?:\.\d+)?/);
       if (m) { v = m[0]; }
@@ -984,6 +998,7 @@
   /** 单个信息格（网格渲染与原地编辑还原共用） */
   function renderCellHtml(k) {
     var v = valOf(k);
+    if (metaOf(k).cat === 'gender') { v = normalizeGender(v); }
     var miss = !v && !isOptional(k);
     var aiTag = v && fieldSrc[k] === 'autofill' ? '<i class="doc-ai-tag">AI</i>' : '';
     var shown = v ? ZF.escape(v) : (miss ? '待补充' : '—');
@@ -1073,15 +1088,25 @@
    * 避免「点一下就刷新一下」。
    */
   function startCellEdit($cell) {
-    if ($cell.find('input').length) { return; }
+    if ($cell.find('input, select').length) { return; }
     var key = $cell.attr('data-slot-key');
     var oldVal = $.trim(valOf(key));
+    var isGender = metaOf(key).cat === 'gender';
     $cell.html('<div class="doc-ai-cell__k"><span>' + ZF.escape(key) + '</span></div>');
-    var $inp = $('<input type="text" placeholder="回车确认">').val(valOf(key));
+    var $inp;
+    if (isGender) {
+      // 性别只给「男 / 女」两个选项，不让自由输入
+      var gv = normalizeGender(oldVal);
+      $inp = $('<select aria-label="' + ZF.escape(key) + '"><option value="">请选择</option>' +
+        '<option value="男"' + (gv === '男' ? ' selected' : '') + '>男</option>' +
+        '<option value="女"' + (gv === '女' ? ' selected' : '') + '>女</option></select>');
+    } else {
+      $inp = $('<input type="text" placeholder="回车确认">').val(valOf(key));
+    }
     $cell.append($inp);
     try {
       $inp[0].focus();
-      $inp[0].setSelectionRange($inp[0].value.length, $inp[0].value.length);
+      if (!isGender) { $inp[0].setSelectionRange($inp[0].value.length, $inp[0].value.length); }
     } catch (e) { $inp.trigger('focus'); }
     var done = false;
 
@@ -1119,7 +1144,11 @@
         if (!done) { done = true; restoreCell(); }
       }
     });
-    $inp.on('blur', commit);
+    if (isGender) {
+      $inp.on('change', commit);
+    } else {
+      $inp.on('blur', commit);
+    }
   }
 
   /* ================= AI 流程 ================= */
@@ -1366,6 +1395,13 @@
       if (type === 'longtext') {
         control = '<textarea class="zf-form-control" id="' + id + '" name="' + esc +
           '" data-ph="' + esc + '" rows="3" placeholder="' + hint + '">' + ZF.escape(valOf(name)) + '</textarea>';
+      } else if (type === 'gender') {
+        var gv = normalizeGender(valOf(name));
+        control = '<select class="zf-form-control" id="' + id + '" name="' + esc + '" data-ph="' + esc + '">' +
+          '<option value="">请选择</option>' +
+          '<option value="男"' + (gv === '男' ? ' selected' : '') + '>男</option>' +
+          '<option value="女"' + (gv === '女' ? ' selected' : '') + '>女</option>' +
+          '</select>';
       } else {
         var extra = '';
         if (type === 'idcard') { extra = ' maxlength="18"'; }
@@ -1402,8 +1438,12 @@
       var ph = $i.attr('data-ph');
       var type = fieldType(ph);
       var optional = isOptional(ph);
-      var rule = optional ? { required: false, message: '' } : { required: true, message: '请填写' + ph };
-      if (type === 'idcard') {
+      var rule = optional
+        ? { required: false, message: '' }
+        : { required: true, message: type === 'gender' ? '请选择性别' : '请填写' + ph };
+      if (type === 'gender') {
+        rule.pattern = /^[男女]$/;
+      } else if (type === 'idcard') {
         rule.pattern = /^\d{17}[\dxX]$/;
         rule.message = '身份证号应为 18 位，末位可为 X';
       } else if (type === 'phone') {
@@ -1667,8 +1707,8 @@
       switchTemplateKeepFields($(this).val());
     });
 
-    // 手动表单输入 → 同步 formData 与右侧预览
-    $('#doc-fill-form').on('input', '[data-ph]', function () {
+    // 手动表单输入 / 下拉选择 → 同步 formData 与右侧预览
+    $('#doc-fill-form').on('input change', '[data-ph]', function () {
       var key = $(this).attr('data-ph');
       $(this).closest('.zf-field').removeClass('zf-field--invalid').find('.zf-form-error').text('');
       $(this).attr('aria-invalid', 'false');

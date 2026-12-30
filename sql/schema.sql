@@ -90,6 +90,7 @@ CREATE TABLE `qa_record` (
     KEY `idx_qa_status`     (`status`),
     KEY `idx_qa_category`   (`category`),
     KEY `idx_qa_created_at` (`created_at`),
+    FULLTEXT KEY `ft_qa_content` (`question`, `answer`) WITH PARSER ngram,
     CONSTRAINT `fk_qa_user` FOREIGN KEY (`user_id`) REFERENCES `sys_user` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='智能法律问答记录表';
 
@@ -157,6 +158,7 @@ CREATE TABLE `contract` (
     PRIMARY KEY (`id`),
     KEY `idx_contract_user_id` (`user_id`),
     KEY `idx_contract_status`  (`status`),
+    KEY `idx_contract_created` (`created_at`),
     CONSTRAINT `fk_contract_user` FOREIGN KEY (`user_id`) REFERENCES `sys_user` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='合同表';
 
